@@ -8,34 +8,38 @@
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#061417">
+<meta name="theme-color" content="#040b22">
 <meta name="apple-mobile-web-app-title" content="Disputa">
 <meta name="application-name" content="Disputa">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;700&family=Press+Start+2P&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css?v=20">
-<link rel="stylesheet" href="noturna.css?v=3">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,600;1,700;1,800&display=swap">
+<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="tv.css?v=1">
 </head>
 <body>
 <div id="cabinet">
-    <div id="screen" class="fx">
+    <div id="screen">
       <div class="jitter content">
         <header class="hdr">
-          <span class="lanterna l1" aria-hidden="true"></span>
-          <span class="lanterna l2" aria-hidden="true"></span>
-          <span class="petalas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          <div class="titles">
-            <h1 class="rgb glow title">DISPUTA ELSYS</h1>
-            <div class="vt subtitle">tênis de mesa</div>
+          <div class="marca">
+            <span class="mono" aria-hidden="true">DE</span>
+            <h1 class="title">DISPUTA <b>ELSYS</b></h1>
+          </div>
+          <div class="hdr-dir">
+            <span class="subtitle">TÊNIS DE MESA</span>
+            <span class="relogio" aria-hidden="true"><i></i><span id="relogio">--:--</span></span>
           </div>
         </header>
 
         <div id="view" class="view"></div>
 
-        <footer class="vt foot">
-          <span id="footRegra">REGRAS ESCOLHIDAS A CADA PARTIDA</span>
-          <span class="blink">SAQUE É DE QUEM PONTUA</span>
+        <footer class="foot tick">
+          <span class="tg">PLACAR</span>
+          <div class="mq-wrap"><div class="mq">
+            <span class="footRegra" id="footRegra">REGRAS ESCOLHIDAS A CADA PARTIDA</span><span>SAQUE É DE QUEM PONTUA</span><span>2 TOQUES EM QUEM VENCEU PARA SALVAR</span>
+            <span class="footRegra" aria-hidden="true">REGRAS ESCOLHIDAS A CADA PARTIDA</span><span aria-hidden="true">SAQUE É DE QUEM PONTUA</span><span aria-hidden="true">2 TOQUES EM QUEM VENCEU PARA SALVAR</span>
+          </div></div>
         </footer>
         <div id="tabbar"></div>
       </div>
@@ -60,6 +64,6 @@
 </svg>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

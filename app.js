@@ -351,6 +351,7 @@
     if (!fresh.length) return;
     var m = fresh[0]; // mais recente primeiro
     var aWon = m.jogos_a > m.jogos_b;
+    if (eraPato(m)) chuvaDePatos(aWon ? m.jogador_b : m.jogador_a, aWon ? m.jogador_a : m.jogador_b);
     st.winFlash = { match: m.id, winner: aWon ? m.jogador_a : m.jogador_b, loser: aWon ? m.jogador_b : m.jogador_a,
                     como: comoVenceu(m), until: Date.now() + FLASH_MS };
     setTimeout(function () { if (st.winFlash && Date.now() >= st.winFlash.until) { st.winFlash = null; render(); } }, FLASH_MS + 50);
@@ -639,6 +640,83 @@
     });
     return out.sort(function (x, y) { return y.derrotas - x.derrotas || nameOf(x.pato).localeCompare(nameOf(y.pato)); });
   }
+  /* ---------- chuva de patos ----------
+     Quem já era pato de alguém (em qualquer período: hoje, semana, mês ou geral) e perde DE NOVO para
+     esse mesmo adversário ganha uma chuva de patos na tela: os patos são jogados de baixo para cima,
+     caem de volta e se ouve um quack. Aparece em todos os aparelhos que estão com o placar aberto. */
+  function eraPato(m) {
+    var aWon = m.jogos_a > m.jogos_b, perd = aWon ? m.jogador_b : m.jogador_a, venc = aWon ? m.jogador_a : m.jogador_b;
+    var quando = tsMicros(m.criado_em), salvo = st.matches;
+    st.matches = salvo.filter(function (x) { return x.id !== m.id && tsMicros(x.criado_em) <= quando; });
+    try {
+      return ['dia', 'semana', 'mes', 'geral'].some(function (per) {
+        return patos(per).some(function (x) { return x.pato === perd && x.dono === venc; });
+      });
+    } finally { st.matches = salvo; }
+  }
+  // som de pato feito na hora (sem arquivo): uma onda áspera que desce de tom, passando por um filtro
+  var somCtx = null;
+  function somDesbloqueia() {
+    try {
+      if (!somCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) somCtx = new AC(); }
+      if (somCtx && somCtx.state === 'suspended') somCtx.resume();
+    } catch (e) {}
+  }
+  document.addEventListener('pointerdown', somDesbloqueia, { passive: true });
+  document.addEventListener('keydown', somDesbloqueia);
+  function quack(t0, tom) {
+    var c = somCtx; if (!c) return;
+    var o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o2.type = 'square';
+    o.frequency.setValueAtTime(560 * tom, t0); o.frequency.exponentialRampToValueAtTime(330 * tom, t0 + .16);
+    o2.frequency.setValueAtTime(565 * tom, t0); o2.frequency.exponentialRampToValueAtTime(334 * tom, t0 + .16);
+    f.type = 'bandpass'; f.Q.value = 2.2;
+    f.frequency.setValueAtTime(1500, t0); f.frequency.exponentialRampToValueAtTime(800, t0 + .16);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(.32, t0 + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + .2);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(c.destination);
+    o.start(t0); o2.start(t0); o.stop(t0 + .22); o2.stop(t0 + .22);
+  }
+  function quacks() {
+    somDesbloqueia();
+    if (!somCtx) return;
+    var t = somCtx.currentTime + .05;
+    [[0, 1], [.24, 1.06], [.5, .94], [1.5, 1.1], [1.72, .98]].forEach(function (q) { quack(t + q[0], q[1]); });
+  }
+  var chuva = null;
+  function chuvaDePatos(perdedor, vencedor) {
+    if (chuva) { chuva.el.remove(); cancelAnimationFrame(chuva.raf); }
+    var el = document.createElement('div');
+    el.className = 'chuva-patos'; el.setAttribute('role', 'status');
+    el.innerHTML = '<div class="chuva-tarja"><span class="tg">PATO DE NOVO</span><b>' + esc(nameOf(perdedor)) + '</b><span class="chuva-sub">perdeu outra vez para ' + esc(nameOf(vencedor)) + '</span></div>';
+    document.body.appendChild(el);
+    quacks();
+    var calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var W = window.innerWidth, H = window.innerHeight, n = calmo ? 0 : Math.round(Math.min(40, Math.max(22, W / 22)));
+    var patosV = [];
+    for (var i = 0; i < n; i++) {
+      var d = document.createElement('span'); d.className = 'chuva-pato'; d.innerHTML = DUCK;
+      var tam = Math.round(Math.max(34, Math.min(W, H) * (.07 + Math.random() * .06)));
+      d.style.width = tam + 'px'; d.style.height = Math.round(tam * .91) + 'px';
+      el.appendChild(d);
+      patosV.push({ el: d, x: Math.random() * (W - tam), y: H + tam, vx: (Math.random() - .5) * W * .5,
+        vy: -(H * (1.2 + Math.random() * .38)), r: Math.random() * 360, vr: (Math.random() - .5) * 540,
+        espera: Math.random() * 1.4, vira: Math.random() < .5 });
+    }
+    var ini = performance.now(), ult = ini, DUR = calmo ? 3600 : 4600, G = H * 1.2;
+    chuva = { el: el, raf: 0 };
+    function quadro(agora) {
+      var dt = Math.min(.05, (agora - ult) / 1000); ult = agora;
+      var t = (agora - ini) / 1000;
+      patosV.forEach(function (p) {
+        if (t < p.espera) { p.el.style.transform = 'translate(' + p.x + 'px,' + (H + 200) + 'px)'; return; }
+        p.vy += G * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+        p.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px) rotate(' + p.r.toFixed(0) + 'deg)' + (p.vira ? ' scaleX(-1)' : '');
+      });
+      if (agora - ini < DUR) chuva.raf = requestAnimationFrame(quadro);
+      else { el.remove(); chuva = null; }
+    }
+    chuva.raf = requestAnimationFrame(quadro);
+  }
   function patoFrase(x) { return nameOf(x.pato) + ' É PATO DO ' + nameOf(x.dono); }
   function patoQuando(per) { return per === 'dia' ? 'hoje' : per === 'semana' ? 'na semana' : per === 'mes' ? 'no mês' : 'no confronto'; }
   // faixa no topo do Ranking, com borda verde: um pato por linha, do período escolhido
@@ -662,7 +740,7 @@
      de animação (requestAnimationFrame), que só roda com a aba LAGOA aberta. */
   var LG = { w: 120, h: 86, cx: 60, cy: 53, rx: 48, ry: 24 };   // lagoa em "pixels de desenho"; em cima fica a beirada dos donos
   var LG_DY = LG.cy - 37;    // enfeites desenhados para a lagoa antiga descem junto
-  var LG_DONO = 16;          // largura do boneco do dono na beirada
+  var LG_DONO = 17;          // largura do boneco do dono na beirada
   var LG_LIM = 0.8;          // até onde (fração do raio da água) os patos nadam
   var LG_PATO = 11;          // largura do pato com nome, em pixels de desenho
   var LG_FILHOTE = 6.5;      // largura dos filhotes
@@ -1014,12 +1092,20 @@
     'SANSAO': 'sansao', 'KAMIKAZE': 'kamikaze', 'BAILA VINI': 'baila-vini', 'REVERSO': 'reverso', 'BOMBEIRA': 'bombeira'
   };
   // versão dos desenhos: suba este número sempre que um GIF mudar, para o navegador não mostrar o antigo
-  var PERSONAGENS_V = 2;
+  var PERSONAGENS_V = 3;
   function semAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(); }
   function persona(id) { return PERSONAGENS[semAcento(nameOf(id))] || 'encapuzado'; }
   // boneco do jogador; cls muda o tamanho (spr-xs, spr-sm, spr-md, spr-lg); vira = olhando para a esquerda
+  // centro da cabeça de cada boneco (em pixels do GIF de 26x34), para o rosto no círculo das listas
+  var CABECA = { sushiman: [12, 9], bumblebee: [12, 8], baiano: [12, 9.5], megalotron: [12.5, 7], sansao: [12.5, 7], kamikaze: [12, 8.5],
+                 'baila-vini': [11, 8.5], reverso: [11.5, 9], bombeira: [11.5, 9.5], encapuzado: [12.5, 8] };
   function spr(id, cls, vira) {
-    return '<img class="spr ' + (cls || 'spr-sm') + (vira ? ' vira' : '') + '" src="personagens/' + persona(id) + '.gif?v=' + PERSONAGENS_V + '" alt="" width="24" height="32" decoding="async">';
+    var p = persona(id), src = 'personagens/' + p + '.gif?v=' + PERSONAGENS_V;
+    if (cls === 'spr-xs') { // nas listas e placares pequenos: só o rosto, num círculo (como o selo de jogador na TV)
+      var c = CABECA[p] || CABECA.encapuzado;
+      return '<span class="cara' + (vira ? ' vira' : '') + '" style="--hx:' + c[0] + ';--hy:' + c[1] + '" aria-hidden="true"><img src="' + src + '" alt="" width="26" height="34" decoding="async"></span>';
+    }
+    return '<img class="spr ' + (cls || 'spr-sm') + (vira ? ' vira' : '') + '" src="' + src + '" alt="" width="26" height="34" decoding="async">';
   }
   // nível: 1 a cada 10 vitórias no geral; a barra mostra quanto falta para o próximo
   function nivel(v) { return { n: Math.floor(v / 10) + 1, pct: (v % 10) * 10 }; }
@@ -2043,7 +2129,15 @@
   var tabbar = document.getElementById('tabbar');
   var overlay = document.getElementById('overlay');
   var content = document.querySelector('.content');
-  var footRegra = document.getElementById('footRegra');
+  var footRegra = document.querySelectorAll('.footRegra');
+  // relógio da transmissão, no canto do cabeçalho
+  var relogio = document.getElementById('relogio');
+  function poeHora() {
+    if (!relogio) return;
+    var d = new Date();
+    relogio.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  poeHora(); setInterval(poeHora, 15000);
 
   function render() {
     var body, bar = '';
@@ -2067,7 +2161,8 @@
     if (!mesmaLagoa) view.innerHTML = body;
     lagoaHtml = st.tab === 'lagoa' ? body : null;
     lagoaEncaixar();
-    if (footRegra) footRegra.textContent = (st.playing || st.live) ? regraResumo(game().regra) : 'REGRAS ESCOLHIDAS A CADA PARTIDA';
+    var txtRegra = (st.playing || st.live) ? regraResumo(game().regra) : 'REGRAS ESCOLHIDAS A CADA PARTIDA';
+    for (var fr = 0; fr < footRegra.length; fr++) if (footRegra[fr].textContent !== txtRegra) footRegra[fr].textContent = txtRegra;
     view.scrollTop = scroll;
     var tut = st.onb !== null;
     var hadTut = !!overlay.firstChild;
