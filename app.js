@@ -745,6 +745,8 @@
   var LG_PATO = 11;          // largura do pato com nome, em pixels de desenho
   var LG_FILHOTE = 6.5;      // largura dos filhotes
   var LG_FILHOTES = 4;       // fila de filhotes (o primeiro puxa a fila)
+  var PATAO_MIN = 11;        // perdeu mais de 10 vezes hoje para a mesma pessoa: vira PATÃO (cai do céu, enorme)
+  var LG_PATAO = 30;         // largura do patão
   var lagoa = null;          // { el, patos: { id: pato }, fila: [...], raf, ultimo, dia }
   var lagoaHtml = null;      // último corpo da aba, para não refazer a tela à toa
 
@@ -889,10 +891,32 @@
     }
   }
 
+  /* PATÃO: perdeu mais de 10 vezes hoje para a mesma pessoa. Cai do céu na lagoa, enorme, com um
+     espirro de água (e um quack grave, se o som já foi liberado), e fica nadando devagar. */
+  function lgViraPatao(p) {
+    p.patao = true; p.larg = LG_PATAO; p.vel *= .5;
+    var q = lgDentro(p.x, p.y, .45); p.x = q.x; p.y = Math.max(q.y, LG.cy);
+    p.el.style.width = (p.larg / LG.w * 100) + '%';
+    p.el.classList.add('patao', 'cai'); p.nomeEl.classList.add('patao', 'cai');
+    p.caiAte = performance.now() + 1300;
+    setTimeout(function () {
+      if (!lagoa || !p.patao) return;
+      p.el.classList.remove('cai'); p.nomeEl.classList.remove('cai');
+      for (var i = 0; i < 6; i++) {
+        var r = lgPeca('lg-respingo patao-resp'); lgPoe(r, p.x + (i - 2.5) * 5, p.y - 2 + (i % 2) * 3);
+        r.style.animationDelay = (i * .05) + 's'; lagoa.agua.appendChild(r);
+        setTimeout(function (e) { return function () { e.remove(); }; }(r), 1400);
+      }
+      try { somDesbloqueia(); if (somCtx) { var t = somCtx.currentTime + .02; quack(t, .55); quack(t + .3, .5); } } catch (e) {}
+    }, 1150);
+  }
   // põe na lagoa quem é pato hoje e tira quem deixou de ser
   function lagoaSync(lista) {
-    var quer = {}, nomes = [], donoDe = {};
-    lista.forEach(function (x) { if (!quer[x.pato]) { quer[x.pato] = true; donoDe[x.pato] = x.dono; nomes.push(nameOf(x.pato)); } });
+    var quer = {}, nomes = [], donoDe = {}, patao = {};
+    lista.forEach(function (x) {
+      if (x.derrotas >= PATAO_MIN) patao[x.pato] = true;
+      if (!quer[x.pato]) { quer[x.pato] = true; donoDe[x.pato] = x.dono; nomes.push(nameOf(x.pato)); }
+    });
     Object.keys(lagoa.patos).forEach(function (id) {
       if (quer[id]) return;
       var p = lagoa.patos[id];
@@ -905,6 +929,8 @@
         lagoa.camada.appendChild(p.el); lagoa.nomes.appendChild(p.nomeEl);
       }
       p.dono = donoDe[id];
+      if (patao[id] && !p.patao) lgViraPatao(p);
+      else if (!patao[id] && p.patao) { p.patao = false; p.larg = LG_PATO; p.vel *= 2; p.el.classList.remove('patao', 'cai'); p.nomeEl.classList.remove('patao'); p.el.style.width = (p.larg / LG.w * 100) + '%'; }
       var nm = nameOf(Number(id));
       if (p.nomeEl.textContent !== nm) p.nomeEl.textContent = nm;
       lgPos(p);
@@ -1020,13 +1046,14 @@
     lagoa.ultimo = agora;
     var ids = Object.keys(lagoa.patos), todos = ids.map(function (id) { return lagoa.patos[id]; });
     lgPao(dt);
-    todos.forEach(function (p) { if (!lgCome(p, dt)) lgAnda(p, dt, Math.random); });
+    todos.forEach(function (p) { if (p.caiAte && agora < p.caiAte) return; if (!lgCome(p, dt)) lgAnda(p, dt, Math.random); });
     // patos com nome não se amontoam: um empurra o outro de leve
     for (var i = 0; i < todos.length; i++) for (var j = i + 1; j < todos.length; j++) {
       var a = todos[i], b = todos[j], dx = b.x - a.x, dy = (b.y - a.y) * 1.6, d = Math.sqrt(dx * dx + dy * dy) || .01;
-      if (d < 13) { var k = (13 - d) * .5 * dt * 3; a.x -= dx / d * k; b.x += dx / d * k; a.y -= dy / d * k / 1.6; b.y += dy / d * k / 1.6; }
+      var min = (a.patao || b.patao) ? 24 : 13;
+      if (d < min) { var k = (min - d) * .5 * dt * 3; a.x -= dx / d * k; b.x += dx / d * k; a.y -= dy / d * k / 1.6; b.y += dy / d * k / 1.6; }
     }
-    todos.forEach(function (p) { var q = lgDentro(p.x, p.y, LG_LIM); p.x = q.x; p.y = q.y; lgPos(p); });
+    todos.forEach(function (p) { var q = lgDentro(p.x, p.y, p.patao ? .55 : LG_LIM); p.x = q.x; p.y = q.y; lgPos(p); });
     // fila de filhotes: o primeiro passeia, os outros vão atrás
     var fila = lagoa.fila;
     lgAnda(fila[0], dt, Math.random);
@@ -1065,20 +1092,21 @@
     var lista = st.loaded ? patos('dia') : [];
     var h = '<section class="lagoa-sec">';
     h += '<div class="lagoa-topo"><span class="lagoa-tit">LAGOA DOS PATOS</span><span class="vt lagoa-data">' + esc(periodoRange('dia').texto) + '</span></div>';
-    h += '<div id="lagoaHost" class="lagoa"></div>';
+    h += '<div class="lagoa-palco"><div id="lagoaHost" class="lagoa"></div></div>';
     if (!st.loaded) h += '<div class="note dim">CARREGANDO A LAGOA...</div>';
     else if (!lista.length) h += '<div class="box lagoa-vazia"><span class="note">Ninguém virou pato hoje. Por enquanto, só os filhotes nadam na lagoa.</span></div>';
     else {
       h += '<div class="pato-box" role="group" aria-label="Patos de hoje">';
       lista.forEach(function (x) {
-        h += '<div class="pato-linha">' + DUCK +
-          '<span class="pato-txt"><span class="pato-frase">' + esc(patoFrase(x)) + '</span>' +
+        var grande = x.derrotas >= PATAO_MIN;
+        h += '<div class="pato-linha' + (grande ? ' patao' : '') + '">' + DUCK +
+          '<span class="pato-txt"><span class="pato-frase">' + (grande ? esc(nameOf(x.pato)) + ' VIROU PATÃO DO ' + esc(nameOf(x.dono)) : esc(patoFrase(x))) + '</span>' +
           '<span class="vt pato-sub">' + x.derrotas + ' x 0 hoje</span></span></div>';
       });
       h += '</div>';
     }
     h += '<div class="legend">Vai para a lagoa quem perdeu ' + PATO_MIN.dia + ' partidas ou mais hoje para o mesmo adversário, sem ganhar dele. ' +
-      'Sai na primeira vitória contra ele. A lagoa esvazia à meia-noite.</div>';
+      'Mais de 10 derrotas no dia para a mesma pessoa: cai um PATÃO do céu. Sai na primeira vitória contra ele. A lagoa esvazia à meia-noite.</div>';
     return h + '</section>';
   }
 
@@ -1201,15 +1229,17 @@
       var dica = np < 2 ? (naMesa ? esc(nameOf(st.rei)) + ' fica na mesa. Toque no nome do próximo adversário.' : 'Toque nos 2 jogadores desta partida.')
         : 'Acabou o jogo? Toque 2 vezes em quem venceu.';
       h += '<div class="note prep-dica">' + dica + '</div>';
-      h += '<div class="scroll roster">';
+      // banners dos jogadores (como na aba Jogadores), em grade compacta para caber sem rolar
+      h += '<div class="pick-grid">';
       st.players.forEach(function (pl) {
         var at = p.indexOf(pl.id);
         var badge = at === 0 ? '1P' : (at === 1 ? '2P' : '');
-        h += '<button class="opt chip' + (at >= 0 ? ' on' : '') + '" type="button" data-act="pick" data-v="' + pl.id + '">' +
-          spr(pl.id, 'spr-xs') +
-          '<span class="nm">' + esc(pl.name) + '</span><span class="badge">' + badge + '</span></button>';
+        h += '<button class="pcard' + (at >= 0 ? ' on' : '') + (at === 0 ? ' p1' : at === 1 ? ' p2' : '') + (pl.id === st.rei ? ' rei' : '') + '" type="button" data-act="pick" data-v="' + pl.id + '"' +
+          ' style="--cor:' + corDe(pl.id) + '" aria-pressed="' + (at >= 0) + '">' +
+          '<span class="pc-cor">' + spr(pl.id, 'spr-xs') + '</span>' +
+          '<span class="pc-nome">' + esc(pl.name) + '</span>' + (badge ? '<span class="pc-badge">' + badge + '</span>' : '') + '</button>';
       });
-      if (!st.novo) h += '<button class="opt chip novo-chip" type="button" data-act="novoAbrir"><span class="nm">+ NOVO JOGADOR</span></button>';
+      if (!st.novo) h += '<button class="pcard novo" type="button" data-act="novoAbrir" style="--cor:#2b4a95"><span class="pc-cor">+</span><span class="pc-nome">NOVO JOGADOR</span></button>';
       h += '</div>';
       if (st.novo) h += novoForm();
     } else {
@@ -1610,21 +1640,37 @@
   }
 
   /* ---------- aba Jogadores: todo mundo, sem login ---------- */
+  // vitórias, derrotas e aproveitamento de um jogador, nos cartões da aba Jogadores
+  function aprov(r) { return r.j ? Math.round(r.rank / r.j * 100) : 0; }
+  function jcNums(r, pos) {
+    return '<span class="jc-nums">' +
+      (pos ? '<span class="jc-n"><b>' + (r.j ? pos + 'º' : '—') + '</b><i>RANKING</i></span>' : '') +
+      '<span class="jc-n v"><b>' + r.rank + '</b><i>VIT.</i></span>' +
+      '<span class="jc-n d"><b>' + r.d + '</b><i>DER.</i></span>' +
+      '<span class="jc-n p"><b>' + (r.j ? aprov(r) + '%' : '—') + '</b><i>APROV.</i></span></span>';
+  }
   function viewJogadores() {
     if (st.jog && st.names[st.jog] && st.players.some(function (p) { return p.id === st.jog; })) return viewJogador(st.jog);
     var rows = rankRows();
     var h = '<section>';
     if (st.eu && st.players.some(function (p) { return p.id === st.eu; })) {
-      h += '<button class="box eu-card" type="button" data-act="jog" data-v="' + st.eu + '">' +
-        spr(st.eu, 'spr-md') + '<span class="lbl">VOCÊ NESTE APARELHO</span><span class="eu-nm rgb glow">' + esc(st.names[st.eu]) + '</span>' +
-        '<span class="legend">Toque para ver seus números</span></button>';
+      var eu = null, euPos = 0;
+      rows.forEach(function (r, i) { if (r.id === st.eu) { eu = r; euPos = i + 1; } });
+      eu = eu || { id: st.eu, name: st.names[st.eu], rank: 0, j: 0, d: 0 };
+      h += '<button class="jcard eu-card" type="button" data-act="jog" data-v="' + st.eu + '" style="--cor:' + corDe(st.eu) + '">' +
+        '<span class="jc-boneco">' + spr(st.eu, 'spr-md') + '</span>' +
+        '<span class="jc-info"><span class="jc-tag">VOCÊ NESTE APARELHO</span><b class="jc-nome">' + esc(eu.name) + '</b>' + xpBar(eu.rank) + '</span>' +
+        jcNums(eu, euPos) + '</button>';
     }
     h += '<div class="lbl">JOGADORES · ' + rows.length + '</div>';
-    h += '<div class="roster jog-list">';
+    h += '<div class="jog-list">';
     rows.forEach(function (r, i) {
-      h += '<button class="opt chip' + (r.id === st.eu ? ' eu' : '') + '" type="button" data-act="jog" data-v="' + r.id + '">' +
-        '<span class="pos">' + (r.j ? (i + 1) + 'º' : '—') + '</span>' + spr(r.id, 'spr-xs') + '<span class="nm">' + esc(r.name) + '</span>' +
-        '<span class="badge">' + xpBar(r.rank) + '</span></button>';
+      h += '<button class="jcard' + (r.id === st.eu ? ' eu' : '') + '" type="button" data-act="jog" data-v="' + r.id + '" style="--cor:' + corDe(r.id) + '"' +
+        ' aria-label="' + esc(r.name) + ': ' + r.rank + ' vitórias, ' + r.d + ' derrotas">' +
+        '<span class="jc-pos">' + (r.j ? (i + 1) + 'º' : '—') + '</span>' +
+        '<span class="jc-boneco">' + spr(r.id, 'spr-sm') + '</span>' +
+        '<span class="jc-info"><b class="jc-nome">' + esc(r.name) + '</b>' + xpBar(r.rank) + '</span>' +
+        jcNums(r) + '</button>';
     });
     h += '</div>';
     if (!st.loaded) h += '<div class="note dim blink">Carregando jogadores...</div>';
@@ -1674,9 +1720,18 @@
     var h = '<section>';
     h += '<div class="row adm-top"><button class="btn ghost" type="button" data-act="jogVoltar">VOLTAR</button>' +
       '<div class="lbl">JOGADOR</div></div>';
-    h += '<div class="box profile-head" style="--cor:' + corDe(id) + '">' +
+    h += '<div class="perfil-hero profile-head" style="--cor:' + corDe(id) + '">' +
       '<div class="perfil-cena"><img src="personagens/' + persona(id) + '-perfil.gif?v=' + PERSONAGENS_V + '" alt="' + esc(nome) + ', personagem em pixel art" width="320" height="320"></div>' +
-      '<div class="profile-name rgb glow">' + esc(nome) + '</div>' + xpBar(mine.rank);
+      '<div class="ph-info">' +
+      '<span class="jc-tag">' + (mine.j ? pos + 'º NO RANKING GERAL' : 'AINDA SEM PARTIDAS') + '</span>' +
+      '<div class="profile-name">' + esc(nome) + '</div>' + xpBar(mine.rank) +
+      '<div class="ph-nums">' +
+        '<div class="ph-n"><b>' + mine.j + '</b><i>PARTIDAS</i></div>' +
+        '<div class="ph-n v"><b>' + mine.rank + '</b><i>VITÓRIAS</i></div>' +
+        '<div class="ph-n d"><b>' + mine.d + '</b><i>DERROTAS</i></div>' +
+        '<div class="ph-n p"><b>' + (mine.j ? aprov(mine) + '%' : '—') + '</b><i>APROVEITAMENTO</i></div>' +
+      '</div>' +
+      (mine.j ? '<div class="ph-barra" aria-hidden="true"><span style="width:' + aprov(mine) + '%"></span></div>' : '');
     // é pato de alguém no geral? tem patos no geral?
     patos('geral').forEach(function (x) {
       if (x.pato === id) h += '<div class="pato-tag">' + DUCK + '<span>É PATO DO ' + esc(nameOf(x.dono)) + ' · ' + x.derrotas + ' x 0 no geral</span></div>';
@@ -1698,24 +1753,22 @@
         '<button class="btn ghost" type="button" data-act="renAbrir" data-v="' + id + '">MUDAR NOME</button></div>';
       if (st.renMsg) h += '<div class="ok-msg" role="status">' + esc(st.renMsg) + '</div>';
     }
-    h += '</div>';
-    h += '<div class="tiles">' +
-      '<div class="box tile"><div class="num">' + mine.j + '</div><div class="lbl">PARTIDAS</div></div>' +
-      '<div class="box tile"><div class="num win">' + mine.rank + '</div><div class="lbl">VITÓRIAS</div></div>' +
-      '<div class="box tile"><div class="num">' + mine.d + '</div><div class="lbl">DERROTAS</div></div>' +
-      '<div class="box tile"><div class="num">' + (mine.j ? pos + 'º' : '—') + '</div><div class="lbl">NO RANKING</div></div>' +
-      '</div>';
+    h += '</div></div>';
 
     var myPairs = pairs().filter(function (p) { return p.a === id || p.b === id; });
-    h += '<div class="two-col"><div class="stack"><div class="lbl">CONFRONTOS · CONTRA CADA UM</div>';
+    h += '<div class="two-col"><div class="stack"><div class="lbl">CONFRONTOS · CONTRA CADA UM</div><div class="conf-lista">';
     myPairs.forEach(function (p) {
       var first = p.a === id;
       var opp = first ? p.b : p.a, myW = first ? p.winsA : p.winsB, opW = first ? p.winsB : p.winsA;
-      h += '<div class="box pair">' + vsRow(nome, myW, nameOf(opp), opW, false, id, opp) +
-        '<div class="pair-meta">' + p.count + ' partida' + (p.count > 1 ? 's' : '') + ' entre eles</div></div>';
+      var res = myW > opW ? 'GANHA' : myW < opW ? 'PERDE' : 'EMPATA';
+      h += '<div class="conf ' + (myW > opW ? 'v' : myW < opW ? 'd' : 'e') + '" style="--cor:' + corDe(opp) + '">' +
+        '<span class="conf-cor">' + spr(opp, 'spr-xs') + '</span>' +
+        '<span class="conf-info"><span class="conf-k">CONTRA</span><b class="conf-nome">' + esc(nameOf(opp)) + '</b>' +
+          '<span class="conf-sub">' + p.count + ' partida' + (p.count > 1 ? 's' : '') + ' · ' + res + '</span></span>' +
+        '<span class="conf-placar"><b>' + myW + '</b><i>x</i><b>' + opW + '</b></span></div>';
     });
     if (!myPairs.length) h += '<div class="note dim">Ainda sem partidas. Os confrontos aparecem aqui depois do primeiro jogo.</div>';
-    h += '</div>';
+    h += '</div></div>';
 
     var myMatches = st.matches.filter(function (m) { return m.jogador_a === id || m.jogador_b === id; }).slice(0, 10);
     h += '<div class="stack"><div class="lbl">ÚLTIMAS PARTIDAS</div>';
@@ -1723,8 +1776,8 @@
       var meA = m.jogador_a === id, pl = placar(m);
       var myG = meA ? pl[0] : pl[1], opG = meA ? pl[1] : pl[0], opp = meA ? m.jogador_b : m.jogador_a;
       var won = meA ? m.jogos_a > m.jogos_b : m.jogos_b > m.jogos_a;
-      h += '<div class="match-line"><span class="res ' + (won ? 'w' : 'l') + '">' + (won ? 'VENCEU' : 'PERDEU') + '</span>' +
-        '<span class="vt">' + (m.rapido ? 'jogo rápido' : myG + ' x ' + opG) + ' contra ' + esc(nameOf(opp)) + '</span>' +
+      h += '<div class="match-line ult" style="--cor:' + corDe(opp) + '"><span class="res ' + (won ? 'w' : 'l') + '">' + (won ? 'VENCEU' : 'PERDEU') + '</span>' +
+        spr(opp, 'spr-xs') + '<span class="vt">' + (m.rapido ? 'jogo rápido' : myG + ' x ' + opG) + ' contra <b>' + esc(nameOf(opp)) + '</b></span>' +
         '<span class="vt when">' + fmtWhen(m.criado_em) + '</span></div>';
     });
     if (!myMatches.length) h += '<div class="note dim">Nenhuma partida ainda.</div>';
