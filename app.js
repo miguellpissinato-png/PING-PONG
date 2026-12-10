@@ -18,8 +18,8 @@
   var STALE_MS = 20 * 60 * 1000;                // partida sem ponto há 20 min pode ser liberada
   var HEARTBEAT_MS = 4 * 60 * 1000;             // quem marca avisa o banco que a partida segue viva
   var DOUBLE_TAP_MS = 320;                      // dois toques no mesmo placar dentro deste tempo tiram 1 ponto
-  var TUTORIAL_KEY = 'disputa-elsys-tutorial-v3'; // este aparelho já viu o tutorial (com o jogo rápido)
-  var TUTORIAL_OLD = 'disputa-elsys-tutorial-v2'; // tutorial antigo: quem já viu recebe só a novidade
+  var TUTORIAL_KEY = 'disputa-elsys-tutorial-v4'; // este aparelho já viu o tutorial (só jogo rápido)
+  var TUTORIAL_OLD = ['disputa-elsys-tutorial-v3', 'disputa-elsys-tutorial-v2']; // tutoriais antigos: quem já viu recebe só a novidade
   var EU_KEY = 'disputa-elsys-eu';              // jogador que a pessoa marcou como "este sou eu" neste aparelho
   var REGRA_KEY = 'disputa-elsys-regras';       // últimas regras escolhidas neste aparelho
   var MODO_KEY = 'disputa-elsys-modo';          // último tipo de partida usado neste aparelho: 'pontos' ou 'rapido'
@@ -187,7 +187,7 @@
 
   /* Tipo de partida: COM PONTOS (marcada ponto a ponto) ou JOGO RÁPIDO (só o vencedor). O aparelho lembra o último. */
   function loadModo() {
-    try { return localStorage.getItem(MODO_KEY) === 'rapido' ? 'rapido' : 'pontos'; } catch (e) { return 'pontos'; }
+    return 'rapido'; // a partida com pontos saiu do placar: agora é só jogo rápido
   }
   function saveModo(m) {
     try { localStorage.setItem(MODO_KEY, m); } catch (e) {}
@@ -1146,29 +1146,6 @@
     return cur;
   }
   function nPicked() { return st.picked.filter(function (x) { return x != null; }).length; }
-  function prepSide(n, id, next) {
-    var pronto = nPicked() === 2, rapido = st.modo === 'rapido';
-    var marcado = pronto && (rapido ? st.vencedor === n : st.firstPick === n);
-    var tag = '<span class="prep-tag p' + n + '">' + n + 'P</span>';
-    var ball = marcado && !rapido ? '<svg class="bola-saque bounce" viewBox="0 0 6 6" shape-rendering="crispEdges" aria-hidden="true">' +
-      '<path fill="#f4f7ff" d="M1 0h4v1h-4zM0 1h6v4h-6zM1 5h4v1h-4z"/><path fill="#b9c6f2" d="M4 4h1v1h-1zM1 4h1v1h-1z"/></svg>' : '';
-    if (!id) {
-      var desafio = rapido && st.rei && st.picked.indexOf(st.rei) >= 0;
-      return '<div class="prep-lado vazio' + (next ? ' proximo' : '') + '"><div class="vaga">' + (desafio ? '<span class="vs-q" aria-hidden="true">?</span>' : tag) +
-        '<span class="' + (next ? 'blink ' : '') + 'prep-msg">' + (desafio ? 'PRÓXIMO: TOQUE NUM NOME' : next ? 'TOQUE NUM NOME' : '---') + '</span></div></div>';
-    }
-    var dica = rapido ? '2 toques se venceu' : 'toque para sacar';
-    var coroa = rapido && id === st.rei ? '<span class="rei-tag">' + CROWN + 'FICA NA MESA' + (st.reiSerie > 1 ? ' · ' + st.reiSerie + ' SEGUIDAS' : '') + '</span>' : '';
-    var inner = tag + coroa + spr(id, 'spr-md', n === 2) + '<span class="prep-nm">' + esc(nameOf(id)) + '</span>' +
-      (marcado ? (rapido ? winTag() + '<span class="prep-msg rap-dica">' + (st.busy ? 'REGISTRANDO...' : (st.rapTap && Date.now() < st.rapTap ? 'MAIS 1 TOQUE!' : '2 toques = registrar')) + '</span>'
-        : serveTag('SACA PRIMEIRO')) : (pronto ? '<span class="prep-msg">' + dica + '</span>' : '')) + ball;
-    if (!pronto) return '<div class="prep-lado">' + inner + '</div>';
-    var cls = 'prep-lado tap' + (rapido ? ' escolhe-vencedor' : '') + (rapido && marcado ? ' venceu' : '') + (rapido && st.vencedor && !marcado ? ' perdeu' : '');
-    var label = esc(nameOf(id)) + (rapido ? (marcado ? ' venceu. Toque de novo para registrar' : ': dois toques se venceu') : (marcado ? ' saca primeiro' : ': toque para sacar primeiro'));
-    return '<button class="' + cls + '" type="button" data-act="' + (rapido ? 'vence' : 'fp') + '" data-v="' + n + '" aria-pressed="' + marcado + '"' +
-      ' aria-label="' + label + '">' + inner + '</button>';
-  }
-
   var CROWN = '<svg viewBox="0 0 8 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1h-1zM3 0h2v1h-2zM7 0h1v1h-1zM0 1h2v1h-2zM3 1h2v1h-2zM6 1h2v1h-2zM0 2h8v4h-8z"/></svg>';
   // selo verde do vencedor no jogo rápido, com um troféu em pixel
   function winTag() {
@@ -1176,35 +1153,47 @@
       '<path fill="#050a1c" d="M1 0h6v1h-6zM0 1h1v2h-1zM7 1h1v2h-1zM1 1h6v3h-6zM1 3h1v1h-1zM2 4h4v1h-4zM3 5h2v1h-2zM2 6h4v2h-4z"/></svg>VENCEU</span>';
   }
 
-  // COM PONTOS ou JOGO RÁPIDO, no topo da aba Partida
-  function modoToggle() {
-    var rapido = st.modo === 'rapido';
-    function b(v, on, label) {
-      return '<button class="opt modo-opt' + (on ? ' on' : '') + '" type="button" data-act="modo" data-v="' + v + '" aria-pressed="' + on + '">' + label + '</button>';
+  /* ---------- palco do jogo rápido ----------
+     Tela cheia de VS, como num anúncio de luta na TV: o 1P à esquerda no vermelho, o 2P à direita no azul,
+     faixa amarela na diagonal, o nome de cada um numa placa branca e, atrás, o nome em letras vazadas.
+     2 toques no lado de quem venceu registram a vitória. */
+  function palcoLado(n, id, next) {
+    var pronto = nPicked() === 2, marcado = pronto && st.vencedor === n, outro = pronto && st.vencedor && !marcado;
+    var lado = n === 1 ? 'l' : 'r';
+    function vazado(t) {
+      var len = Math.max(4, String(t).length);
+      return '<span class="vazado" aria-hidden="true" style="--n:' + len + '"><i>' + t + '</i><i>' + t + '</i><i>' + t + '</i></span>';
     }
-    return '<div class="row modo" role="group" aria-label="Tipo de partida">' + b('pontos', !rapido, 'COM PONTOS') + b('rapido', rapido, 'JOGO RÁPIDO') + '</div>';
+    if (!id) {
+      var desafio = st.rei && st.picked.indexOf(st.rei) >= 0;
+      return '<div class="vs-lado ' + lado + ' vazio' + (next ? ' proximo' : '') + '">' + vazado(desafio ? 'DESAFIANTE' : 'JOGADOR') +
+        '<span class="vs-placa vazia">' + (desafio ? 'PRÓXIMO' : n + 'P') + '</span>' +
+        '<span class="vs-q" aria-hidden="true">?</span><span class="vs-chao" aria-hidden="true"></span>' +
+        '<span class="vs-msg' + (next ? ' blink' : '') + '">' + (next ? 'TOQUE NUM NOME' : 'AGUARDANDO') + '</span></div>';
+    }
+    var nome = esc(nameOf(id));
+    var coroa = id === st.rei ? '<span class="rei-tag">' + CROWN + 'FICA NA MESA' + (st.reiSerie > 1 ? ' · ' + st.reiSerie + ' SEGUIDAS' : '') + '</span>' : '';
+    var dica = marcado ? (st.busy ? 'REGISTRANDO...' : (st.rapTap && Date.now() < st.rapTap ? 'MAIS 1 TOQUE!' : '2 TOQUES = REGISTRAR')) : pronto ? '2 TOQUES SE VENCEU' : '';
+    var inner = vazado(nome) + '<span class="vs-placa">' + nome + '</span>' + coroa +
+      '<span class="vs-chao" aria-hidden="true"></span>' + spr(id, 'spr-vs', n === 2) +
+      (marcado ? winTag() : '') + (dica ? '<span class="vs-msg">' + dica + '</span>' : '');
+    if (!pronto) return '<div class="vs-lado ' + lado + '">' + inner + '</div>';
+    var label = nome + (marcado ? ' venceu. Toque de novo para registrar' : ': dois toques se venceu');
+    return '<button class="vs-lado ' + lado + ' tap' + (marcado ? ' venceu' : '') + (outro ? ' perdeu' : '') + '" type="button" data-act="vence" data-v="' + n + '"' +
+      ' aria-pressed="' + marcado + '" aria-label="' + label + '">' + inner + '</button>';
   }
 
   function viewSetup() {
-    var p = st.picked, rapido = st.modo === 'rapido', np = nPicked();
-    var h = '<section>';
+    var p = st.picked, np = nPicked();
+    var h = '<section class="partida-rapida">';
     h += avisosVitoria();
-    h += modoToggle();
-    h += '<div class="board mesa prep' + (rapido ? ' rapido' : '') + '">' +
-      '<div class="mesa-linha" aria-hidden="true"></div>' +
-      prepSide(1, p[0], !p[0]) +
-      '<div class="rede" aria-hidden="true">' + (rapido ? '<b class="vs-x">VS</b>' : '') + '</div>' +
-      prepSide(2, p[1], !!p[0] && !p[1]) +
-      tablePaddle('r1' + (p[0] ? '' : ' apagada'), '#060a1d', '#e8283a', '#ff8f97') +
-      tablePaddle('r2' + (p[1] ? '' : ' apagada'), '#c9d4ff', '#1b1f2e', '#4a5275') +
-      '</div>';
+    h += '<div class="vs-palco">' + palcoLado(1, p[0], !p[0]) + '<b class="vs-x" aria-hidden="true">VS</b>' + palcoLado(2, p[1], !!p[0] && !p[1]) + '</div>';
     if (!st.loaded) {
       h += '<div class="note dim blink">Carregando jogadores...</div>';
     } else if (st.players.length) {
-      var naMesa = rapido && st.rei && p.indexOf(st.rei) >= 0;
-      var dica = np < 2 ? (naMesa ? esc(nameOf(st.rei)) + ' fica na mesa. Toque no nome do próximo adversário.' : 'Toque em 2 jogadores. O primeiro vira o 1P.')
-        : !rapido ? 'Toque no lado da mesa de quem vai sacar primeiro.'
-        : 'Toque 2 vezes no lado da mesa de quem venceu para registrar.';
+      var naMesa = st.rei && p.indexOf(st.rei) >= 0;
+      var dica = np < 2 ? (naMesa ? esc(nameOf(st.rei)) + ' fica na mesa. Toque no nome do próximo adversário.' : 'Toque nos 2 jogadores desta partida.')
+        : 'Acabou o jogo? Toque 2 vezes em quem venceu.';
       h += '<div class="note prep-dica">' + dica + '</div>';
       h += '<div class="scroll roster">';
       st.players.forEach(function (pl) {
@@ -1222,20 +1211,8 @@
         '<div class="note">Digite o apelido de quem vai jogar. Não precisa de senha.</div></div>' + novoForm(true);
     }
     h += '<div class="grow"></div>';
-    if (rapido) {
-      h += '<div class="box regras rapido-info"><span class="lbl">JOGO RÁPIDO</span>' +
-        '<div class="regras-resumo">SEM PLACAR · SÓ QUEM VENCEU · VALE 1 VITÓRIA NO RANKING</div>' +
-        '<div class="regras-resumo">QUEM VENCE FICA NA MESA · SAI COM 1H SEM JOGO OU AO FECHAR O SITE</div></div>';
-      if (st.startErr) h += '<div class="err" role="alert">' + esc(st.startErr) + '</div>';
-      h += '<div class="legend">A vitória entra direto no ranking. Errou? Este aparelho pode desfazer por 2 minutos.</div>';
-      h += '<button class="btn go start" type="button" data-act="rapido"' + (np !== 2 || !st.vencedor || st.busy ? ' disabled' : '') + '>' +
-        (st.busy ? 'REGISTRANDO...' : 'REGISTRAR VITÓRIA') + '</button>';
-      return h + '</section>';
-    }
-    h += regrasBox();
     if (st.startErr) h += '<div class="err" role="alert">' + esc(st.startErr) + '</div>';
-    h += '<div class="legend">Ao iniciar, a partida fica ao vivo para todo mundo e só este aparelho marca os pontos.</div>';
-    h += '<button class="btn go start" type="button" data-act="start"' + (np !== 2 || st.busy ? ' disabled' : '') + '>' + (st.busy ? 'INICIANDO...' : 'INICIAR') + '</button>';
+    h += '<div class="legend">Vale 1 vitória no ranking. Quem vence fica na mesa (sai com 1h sem jogo ou ao fechar o site). Errou? Este aparelho pode desfazer por 2 minutos.</div>';
     return h + '</section>';
   }
 
@@ -1406,7 +1383,7 @@
   /* Primeira vez no aparelho: tutorial inteiro. Quem já tinha visto o tutorial antigo vê só a novidade (jogo rápido). */
   function maybeTutorial() {
     if (st.onb !== null || tutorialSeen()) return;
-    if (tutorialSeen(TUTORIAL_OLD)) { st.onb = stepIndex('rapido'); st.onbNovo = true; }
+    if (TUTORIAL_OLD.some(function (k) { return tutorialSeen(k); })) { st.onb = stepIndex('rapido'); st.onbNovo = true; }
     else st.onb = 0;
   }
   function stepIndex(id) {
@@ -1443,49 +1420,42 @@
     return [
       { title: 'BEM-VINDO À DISPUTA!',
         art: '<div class="ob-hero">' + ART.paddle + '<span class="ob-ball bounce"></span>' + '<svg class="ob-paddle flip" viewBox="0 0 14 20" shape-rendering="crispEdges" aria-hidden="true"><use href="#paddle"></use></svg></div>',
-        text: 'Este é o placar de ping-pong da Elsys. Em poucos passos você aprende a marcar pontos, acompanhar jogos ao vivo e subir no ranking.' },
+        text: 'Este é o placar de ping-pong da Elsys. Em poucos passos você aprende a registrar quem venceu, subir no ranking e fugir da lagoa dos patos.' },
       { title: 'AS 5 ABAS',
         art: '<div class="ob-tabs-art">' +
           '<div class="ob-tabrow"><span class="on">PARTIDA</span><span>RANKING</span><span>HISTÓRICO</span><span>JOGADORES</span><span>LAGOA</span></div>' +
           '<ul class="ob-list">' +
-            '<li><b>PARTIDA</b> iniciar e acompanhar jogos</li>' +
+            '<li><b>PARTIDA</b> registrar quem venceu</li>' +
             '<li><b>RANKING</b> quem mais vence: geral, hoje, na semana e no mês</li>' +
             '<li><b>HISTÓRICO</b> quem ganha de quem</li>' +
             '<li><b>JOGADORES</b> os números de cada um</li>' +
             '<li><b>LAGOA</b> os patos de hoje nadando</li></ul></div>',
         text: 'Tudo fica nessas cinco abas, no topo da tela. Toque em uma para trocar.' },
-      { title: 'INICIAR UMA PARTIDA',
+      { id: 'rapido', title: 'QUEM VENCEU?',
         art: '<div class="ob-setup">' +
-          '<div class="ob-chips"><span class="ob-chip on">RAIO <i>1P</i></span><span class="ob-chip on">TROVÃO <i>2P</i></span>' +
-          '<span class="ob-chip">FAÍSCA</span><span class="ob-chip">COMETA</span></div>' +
-          '<div class="ob-start">INICIAR' + obTap(1) + '</div></div>',
-        text: 'Na aba Partida, deixe em COM PONTOS, toque nos 2 jogadores, toque no lado da mesa de quem saca primeiro, confira as REGRAS DA PARTIDA e toque em INICIAR. Seu nome não está na lista? Toque em + NOVO JOGADOR: é só o apelido, sem senha.' },
-      { id: 'rapido', title: 'JOGO RÁPIDO',
-        art: '<div class="ob-setup">' +
-          '<div class="ob-modo"><span>COM PONTOS</span><span class="on">JOGO RÁPIDO</span></div>' +
           '<div class="ob-quick">' +
-            '<div class="ob-qside win"><span class="ob-qwin">VENCEU</span><span>RAIO</span>' + obTap(1) + '</div>' +
+            '<div class="ob-qside win"><span class="ob-qwin">VENCEU</span><span>RAIO</span>' + obTap(2) + '</div>' +
             '<div class="ob-qnet"></div>' +
             '<div class="ob-qside"><span>TROVÃO</span></div></div>' +
-          '<div class="ob-start">2× NO LADO DE QUEM VENCEU</div></div>',
-        text: 'Não quer marcar ponto a ponto? Na aba Partida, toque em JOGO RÁPIDO, escolha os 2 jogadores, toque 2 vezes no lado da mesa de quem venceu. A vitória vai direto para o ranking. Errou? Dá para desfazer por 2 minutos.' },
-      { title: '1 TOQUE = PONTO',
-        art: obBoard(obCard('1P', 'RAIO', '06', obTap(1) + '<span class="ob-fx plus">+1</span>'), obCard('2P', 'TROVÃO', '04')),
-        text: 'Durante o jogo, toque uma vez no placar de quem fez o ponto. Aparece um +1 verde.' },
-      { title: '2 TOQUES = TIRA PONTO',
-        art: obBoard(obCard('1P', 'RAIO', '05', obTap(2) + '<span class="ob-fx minus">−1</span>'), obCard('2P', 'TROVÃO', '04')),
-        text: 'Marcou para a pessoa errada? Toque duas vezes rápido no mesmo placar e 1 ponto sai dele. Aparece um −1 vermelho.' },
-      { title: 'TODO MUNDO VÊ AO VIVO',
-        art: '<div class="ob-live"><div class="ob-livehead"><span class="dot"></span><span class="lv">AO VIVO</span></div>' +
-          obBoard(obCard('1P', 'RAIO', '09'), obCard('2P', 'TROVÃO', '07')) + '</div>',
-        text: 'Quem não está marcando acompanha o placar em tempo real, em qualquer celular ou TV. Enquanto uma partida está ao vivo, ninguém inicia outra.' },
-      { title: 'FIM DE JOGO E RANKING',
+          '<div class="ob-start">2× EM QUEM VENCEU</div></div>',
+        text: 'O placar agora é só jogo rápido: sem marcar ponto a ponto. Na aba Partida, toque nos 2 jogadores e joguem. Acabou? Toque 2 vezes em quem venceu e a vitória vai direto para o ranking. Errou? Dá para desfazer por 2 minutos. Seu nome não está na lista? Toque em + NOVO JOGADOR: é só o apelido, sem senha.' },
+      { title: 'QUEM VENCE FICA NA MESA',
+        art: '<div class="ob-setup">' +
+          '<div class="ob-quick">' +
+            '<div class="ob-qside win"><span class="ob-qwin">FICA NA MESA</span><span>RAIO</span></div>' +
+            '<div class="ob-qnet"></div>' +
+            '<div class="ob-qside"><span>?</span></div></div>' +
+          '<div class="ob-start">TOQUE NO PRÓXIMO' + obTap(1) + '</div></div>',
+        text: 'Quem ganha continua na tela para a próxima: é só tocar no nome do novo adversário. A mesa esvazia depois de 1 hora sem jogo ou quando o site é fechado e aberto de novo.' },
+      { title: 'RANKING',
         art: '<div class="ob-rank">' +
-          '<div class="ob-save">2× NO VENCEDOR' + obTap(2) + '</div>' +
-          '<div class="ob-rkrow won"><span>1º</span><span class="n">RAIO</span><span class="pts"><i>+1</i> 5</span></div>' +
+                    '<div class="ob-rkrow won"><span>1º</span><span class="n">RAIO</span><span class="pts"><i>+1</i> 5</span></div>' +
           '<div class="ob-rkrow"><span>2º</span><span class="n">TROVÃO</span><span class="pts">4</span></div>' +
           '<div class="ob-rkrow"><span>3º</span><span class="n">FAÍSCA</span><span class="pts">2</span></div></div>',
-        text: 'Cada partida tem as regras que vocês escolherem: até quantos pontos, vantagem de 2 no empate, vitória direta e quantos jogos. Quando acabar, toque 2 vezes no placar de quem venceu para salvar no ranking. O placar volta para a mesa, pronto para a próxima partida. Cada vitória vale 1 ponto e todo mundo vê na hora. No topo do Ranking, troque entre GERAL, HOJE, SEMANA (segunda a sexta) e MÊS: cada período começa do zero, então todo mundo tem chance de chegar ao topo.' },
+        text: 'Cada vitória vale 1 ponto e todo mundo vê na hora. No topo do Ranking, troque entre GERAL, HOJE, SEMANA (segunda a sexta) e MÊS: cada período começa do zero, então todo mundo tem chance de chegar ao topo.' },
+      { title: 'PATOS E LAGOA',
+        art: '<div class="ob-hero ob-patos">' + DUCK + DUCK + DUCK + '</div>',
+        text: 'Perdeu várias vezes para a mesma pessoa sem ganhar dela? Vira pato dela e vai nadar na aba Lagoa. Se o pato perder de novo para o seu dono, chove pato na tela, com quack.' },
       { title: 'HISTÓRICO E JOGADORES',
         art: '<div class="ob-hp">' +
           '<div class="ob-pair"><span class="lead">RAIO</span><span class="sc">3 x 1</span><span>TROVÃO</span></div>' +
@@ -2161,7 +2131,7 @@
     if (!mesmaLagoa) view.innerHTML = body;
     lagoaHtml = st.tab === 'lagoa' ? body : null;
     lagoaEncaixar();
-    var txtRegra = (st.playing || st.live) ? regraResumo(game().regra) : 'REGRAS ESCOLHIDAS A CADA PARTIDA';
+    var txtRegra = (st.playing || st.live) ? regraResumo(game().regra) : 'JOGO RÁPIDO · SÓ QUEM VENCEU';
     for (var fr = 0; fr < footRegra.length; fr++) if (footRegra[fr].textContent !== txtRegra) footRegra[fr].textContent = txtRegra;
     view.scrollTop = scroll;
     var tut = st.onb !== null;
