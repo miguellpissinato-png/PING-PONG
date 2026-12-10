@@ -246,3 +246,59 @@ nav.tabs { gap: 2px; }
   85% { opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 .rei-tag { font: italic 800 var(--fs-xs) var(--ff); letter-spacing: .02em; text-transform: uppercase; clip-path: var(--corte); padding-right: 1em; }
 .rei-tag svg { width: 1.4em; height: 1.05em; }
+
+/* ---------- palco do jogo rápido: VS em tela cheia ----------
+   1P à esquerda no vermelho, 2P à direita no azul, faixa amarela na diagonal, chão azul com holofote.
+   Atrás de cada um, o nome em letras vazadas; na frente, a placa branca com o nome. */
+.partida-rapida { gap: var(--gap-s); }
+.vs-palco { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; height: clamp(250px, 47vh, 620px);
+  overflow: hidden; isolation: isolate;
+  background: linear-gradient(102deg, #5e0816 0%, #c3132b 49.4%, var(--yl) 49.4%, var(--yl) 51.2%, var(--bl) 51.2%, #071a52 100%);
+  box-shadow: inset 0 -1px 0 rgba(255,255,255,.12), 0 18px 30px -18px #000; }
+.vs-palco::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 2px, transparent 2px 12px); }
+/* chão */
+.vs-palco::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 17%; z-index: 1; pointer-events: none;
+  background: linear-gradient(#081436, #123183); box-shadow: 0 -3px 0 rgba(255,210,31,.75); }
+.vs-lado { position: relative; z-index: 2; min-width: 0; height: 100%; overflow: hidden; display: block; padding: 0; margin: 0; border: 0; background: none; color: #fff; font: inherit; text-align: center; container-type: size; }
+.vs-lado.tap { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.vs-lado.tap:focus-visible { outline: 3px solid var(--yl); outline-offset: -6px; }
+/* nome vazado no fundo, em 3 linhas */
+.vazado { position: absolute; inset: -4% -10% 12%; z-index: 0; display: flex; flex-direction: column; justify-content: center; pointer-events: none; overflow: hidden;
+  font: italic 800 calc(100cqw / (var(--n) * .5 + .6)) / .86 var(--ff); text-transform: uppercase; letter-spacing: -.01em; white-space: nowrap;
+  color: transparent; -webkit-text-stroke: max(1px, .022em) rgba(255,255,255,.34); }
+.vazado i { font-style: inherit; display: block; }
+.vs-lado.l .vazado i:nth-child(2) { transform: translateX(-12%); }
+.vs-lado.r .vazado i:nth-child(2) { transform: translateX(12%); }
+.vs-lado.l .vazado { text-align: left; }
+.vs-lado.r .vazado { text-align: right; }
+/* placa com o nome */
+.vs-placa { position: absolute; top: 7%; z-index: 3; max-width: 86%; background: #fff; color: var(--n1); font: italic 800 clamp(18px, 4.6vmin, 50px)/1 var(--ff);
+  text-transform: uppercase; padding: .22em .45em .14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 14px -6px rgba(0,0,0,.6); }
+.vs-lado.l .vs-placa { left: 5%; border-left: .22em solid var(--rd); }
+.vs-lado.r .vs-placa { right: 5%; border-right: .22em solid var(--bl); }
+.vs-placa.vazia { background: rgba(255,255,255,.2); color: #fff; }
+.vs-lado .rei-tag { position: absolute; top: calc(7% + clamp(18px, 4.6vmin, 50px) * 1.45); z-index: 3; }
+.vs-lado.l .rei-tag { left: 5%; }
+.vs-lado.r .rei-tag { right: 5%; }
+/* holofote no chão e o boneco */
+.vs-chao { position: absolute; left: 50%; bottom: 3%; z-index: 1; width: 74%; height: 13%; transform: translateX(-50%); border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(169,198,255,.75), rgba(91,140,255,.5) 55%, transparent); pointer-events: none; }
+.spr-vs { position: absolute; left: 50%; bottom: 7%; z-index: 2; height: 64%; height: min(64cqh, 108cqw); translate: -50% 0; filter: drop-shadow(0 6px 0 rgba(3,8,30,.35)); }
+.spr-vs.vira { transform: scaleX(-1); }
+.vs-msg { position: absolute; left: 50%; bottom: 3.5%; z-index: 4; transform: translateX(-50%); background: rgba(4,11,34,.78); color: #fff;
+  font: italic 700 var(--fs-xs)/1 var(--ff); text-transform: uppercase; padding: .35em .7em .3em; white-space: nowrap; }
+.vs-q { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); font: italic 800 clamp(70px, 18vmin, 200px)/1 var(--ff); color: rgba(255,255,255,.75); text-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.vs-lado.proximo .vs-msg { background: var(--yl); color: var(--n1); }
+/* VS no meio */
+.vs-palco .vs-x { position: absolute; left: 50%; top: 44%; z-index: 5; transform: translate(-50%, -50%) skewX(-6deg); pointer-events: none;
+  font: italic 800 clamp(56px, 15vmin, 170px)/1 var(--ff); color: var(--yl); letter-spacing: -.03em; text-shadow: .05em .05em 0 var(--rd), 0 0 .3em rgba(0,0,0,.45); }
+/* 2 toques: primeiro marca (contorno amarelo), segundo registra */
+.vs-lado.tap:active { background: rgba(255,255,255,.06); }
+.vs-lado.venceu { box-shadow: inset 0 0 0 4px var(--yl); background: rgba(255,210,31,.12); }
+.vs-lado.venceu .vs-msg { background: var(--yl); color: var(--n1); }
+.vs-lado .win-chip { position: absolute; left: 50%; top: 40%; z-index: 4; transform: translate(-50%, -50%) rotate(-6deg); font: italic 800 var(--fs-md) var(--ff); }
+.vs-lado.perdeu .spr-vs { filter: grayscale(.7) brightness(.65); }
+.vs-lado.perdeu .vs-placa { opacity: .7; }
+@media (orientation: landscape) and (max-height: 820px) { .vs-palco { height: clamp(220px, 52vh, 560px); } }
+@media (prefers-reduced-motion: reduce) { .vs-lado.proximo .vs-msg { animation: none; } }
