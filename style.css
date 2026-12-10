@@ -684,8 +684,8 @@ nav.tabs { display: flex; flex: none; }
 .lagoa-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4em var(--gap); }
 .lagoa-tit { font-size: var(--fs-md); letter-spacing: .06em; color: var(--ink); text-shadow: 0 0 14px rgba(255,179,71,.55); }
 .lagoa-data { font-size: var(--vt-md); color: var(--amarelo); letter-spacing: .06em; }
-.lagoa { position: relative; flex: none; width: 100%; max-width: calc((100dvh - 20 * var(--gap)) * 12 / 7); min-width: min(100%, 300px);
-  margin: 0 auto; aspect-ratio: 120 / 70; overflow: hidden; background: #0f3a1f;
+.lagoa { position: relative; flex: none; width: 100%; max-width: calc((100dvh - 20 * var(--gap)) * 120 / 86); min-width: min(100%, 300px);
+  margin: 0 auto; aspect-ratio: 120 / 86; overflow: hidden; background: #0f3a1f;
   box-shadow: 0 0 0 var(--border) var(--line), 0 0 0 calc(var(--border) * 2) #071a1e; image-rendering: pixelated; }
 .lagoa > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .lg-frente { z-index: 2; pointer-events: none; }
@@ -724,3 +724,33 @@ nav.tabs { display: flex; flex: none; }
 @media (prefers-reduced-motion: reduce) { .fim-dica { animation: none; } }
 .prep-lado.venceu .rap-dica { color: var(--green); animation: blk 1s steps(1, end) infinite; }
 @media (prefers-reduced-motion: reduce) { .prep-lado.venceu .rap-dica { animation: none; } }
+
+/* ---------- jogo rápido: a mesa vira a tela de VS ----------
+   Os dois frente a frente, vermelho contra azul, com o VS no meio. 2 toques no lado de quem venceu registram.
+   Quem vence fica na mesa (coroa FICA NA MESA) e o lado de quem perdeu vira "?" até escolherem o próximo. */
+.board.mesa.prep.rapido { background: linear-gradient(172deg, #6e0b19 0%, #c3132b 49.3%, var(--amarelo) 49.3% 50.7%, #1747c9 50.7%, #081a52 100%); }
+.prep.rapido .mesa-linha, .prep.rapido .rq { display: none; }
+.prep.rapido .rede { background: none; box-shadow: none; display: grid; place-items: center; height: 0; overflow: visible; }
+.prep.rapido .rede::before, .prep.rapido .rede::after { display: none; }
+.vs-x { position: relative; z-index: 3; font-size: clamp(22px, 5.5vmin, 48px); line-height: 1; color: #ffd21f; transform: skewX(-8deg);
+  text-shadow: .08em .08em 0 #c3132b, 0 0 .4em rgba(0,0,0,.8); pointer-events: none; }
+.vs-q { font-size: clamp(28px, 7vmin, 64px); line-height: 1; color: rgba(255,255,255,.75); text-shadow: 0 .08em 0 rgba(0,0,0,.4); }
+.rei-tag { display: inline-flex; align-items: center; gap: .5em; font-size: var(--fs-xs); letter-spacing: .08em; color: #0a1030; background: #ffd21f; padding: .45em .6em; }
+.rei-tag svg { width: 1.2em; height: .9em; }
+.prep.rapido .prep-lado.venceu { background: rgba(255,210,31,.16); box-shadow: inset 0 0 0 var(--border) #ffd21f; }
+@media (orientation: landscape) {
+  .board.mesa.prep.rapido { background: linear-gradient(100deg, #6e0b19 0%, #c3132b 49.4%, var(--amarelo) 49.4% 50.6%, #1747c9 50.6%, #081a52 100%); }
+  .prep.rapido .rede { height: auto; width: 0; margin: 0; }
+}
+
+/* ---------- lagoa: donos dos patos na beirada, jogando pão ---------- */
+.lg-agua, .lg-donos { z-index: 1; }
+.lg-ar { z-index: 2; }
+.lg-dono { position: absolute; transform: translate(-50%, -100%); aspect-ratio: 24 / 32; }
+.lg-dono .spr-dono { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.lg-dono .lg-pao { position: absolute; left: 62%; top: 50%; width: 30%; height: auto; transition: transform .1s steps(1, end); }
+.lg-dono.joga .lg-pao { transform: translateY(-35%); }
+.lg-miga { position: absolute; width: calc(2 / 120 * 100%); aspect-ratio: 1; transform: translate(-50%, -50%); background: #f5dfa6; box-shadow: inset -1px -1px 0 #b9793a; }
+.lg-respingo { position: absolute; width: calc(7 / 120 * 100%); aspect-ratio: 7 / 3; transform: translate(-50%, -50%); border: 1px solid #cfe6ff; border-radius: 50%; animation: lg-resp .55s ease-out forwards; }
+@keyframes lg-resp { from { opacity: 1; transform: translate(-50%, -50%) scale(.4); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.3); } }
+.prep.rapido .prep-tag { display: none; }

@@ -46,6 +46,9 @@
     modo: 'pontos', vencedor: 0,
     rapidoFeito: null,   // { id, chave, winner, loser, until } — jogo rápido que este aparelho acabou de registrar
     rapidoArm: false,    // DESFAZER do jogo rápido pedindo confirmação
+    // jogo rápido: quem vence fica na mesa e só se escolhe o próximo adversário.
+    // Fica só na memória da página: fechar e abrir o site, ou 1h sem jogo, esvazia a mesa.
+    rei: null, reiSerie: 0, reiAt: 0,
     rankMsg: null,       // { text, until } — aviso curto no topo do ranking
     onbNovo: false,      // tutorial aberto só para mostrar a novidade (jogo rápido)
     // regras da próxima partida (escolhidas antes de INICIAR; o aparelho lembra as últimas usadas)
@@ -278,7 +281,9 @@
       if (!(r && r.ok)) { set({ novoErr: AUTH_MSG[r && r.erro] || 'Não deu certo. Tente de novo.' }); return; }
       set({ novo: false, novoNome: '', novoErr: '' });
       refresh().then(function () {
-        if (!st.live && !st.playing && st.picked.length < 2 && st.picked.indexOf(r.id) < 0) set({ picked: st.picked.concat([r.id]), vencedor: 0 });
+        if (!st.live && !st.playing && nPicked() < 2 && st.picked.indexOf(r.id) < 0) {
+          var cur = st.picked.slice(); cur[cur[0] == null ? 0 : 1] = r.id; set({ picked: cur, vencedor: 0 });
+        }
       });
     }).catch(function () {
       set({ busy: false, novoErr: 'Sem conexão. Confira a internet e tente de novo.' });
@@ -321,7 +326,8 @@
       var existe = {}; res[1].forEach(function (m) { existe[m.id] = true; });
       if (st.winFlash && !existe[st.winFlash.match]) st.winFlash = null;
       if (st.rapidoFeito && !existe[st.rapidoFeito.id]) { st.rapidoFeito = null; st.rapidoArm = false; }
-      st.picked = st.picked.filter(function (id) { return active[id]; });
+      st.picked = arrumaMesa(st.picked.map(function (id) { return id != null && active[id] ? id : null; }));
+      if (st.rei && !active[st.rei]) { st.rei = null; st.reiSerie = 0; st.picked = arrumaMesa(st.picked); }
       if (st.delArm && !active[st.delArm]) st.delArm = null;
       if (st.tab === 'admin') loadAdmin();
       render();
@@ -471,7 +477,7 @@
 
   /* ---------- iniciar e encerrar ---------- */
   function startMatch() {
-    if (st.busy || st.picked.length !== 2) return;
+    if (st.busy || nPicked() !== 2) return;
     var chave = newKey();
     var a = st.picked[0], b = st.picked[1], first = st.firstPick;
     var t = st.regraTxt;
@@ -541,7 +547,7 @@
     vencedor_invalido: 'Toque no lado da mesa de quem venceu.'
   };
   function registerQuick() {
-    if (st.busy || st.picked.length !== 2) return;
+    if (st.busy || nPicked() !== 2) return;
     if (st.vencedor !== 1 && st.vencedor !== 2) { set({ startErr: QUICK_MSG.vencedor_invalido }); return; }
     var a = st.picked[0], b = st.picked[1], v = st.vencedor, chave = newKey();
     set({ busy: true, startErr: '' });
@@ -553,7 +559,11 @@
         setTimeout(function () {
           if (st.rapidoFeito && Date.now() >= st.rapidoFeito.until) { st.rapidoFeito = null; st.rapidoArm = false; render(); }
         }, UNDO_MS + 100);
-        set({ picked: [], vencedor: 0, firstPick: 1, novo: false, tab: 'partida' });
+        var ganhou = v === 1 ? a : b;
+        st.reiSerie = st.rei === ganhou ? st.reiSerie + 1 : 1;
+        st.rei = ganhou; st.reiAt = Date.now();
+        // o vencedor continua no mesmo lado da mesa; o lado de quem perdeu fica livre
+        set({ picked: v === 1 ? [ganhou] : [null, ganhou], vencedor: 0, firstPick: 1, novo: false, tab: 'partida' });
         view.scrollTop = 0;
         refresh();
       })
@@ -575,6 +585,8 @@
       if (st.winFlash && st.winFlash.match === f.id) st.winFlash = null;
       // volta para a mesa com os mesmos jogadores, para registrar de novo se foi engano
       var ativos = st.players.filter(function (p) { return p.id === f.a || p.id === f.b; }).length === 2;
+      st.reiSerie = Math.max(0, st.reiSerie - 1);
+      if (!st.reiSerie) st.rei = null;
       set({ rapidoFeito: null, tab: 'partida', modo: 'rapido', vencedor: 0,
             picked: ativos && !st.live ? [f.a, f.b] : [], startErr: '' });
       refresh();
@@ -648,7 +660,9 @@
      hoje, sem ganhar dele hoje). A lagoa é montada uma vez só e fica guardada: o render() só a recoloca
      na tela, então os patos não voltam para o lugar a cada atualização. Quem move os patos é o laço
      de animação (requestAnimationFrame), que só roda com a aba LAGOA aberta. */
-  var LG = { w: 120, h: 70, cx: 60, cy: 37, rx: 50, ry: 24 };   // lagoa em "pixels de desenho"
+  var LG = { w: 120, h: 86, cx: 60, cy: 53, rx: 48, ry: 24 };   // lagoa em "pixels de desenho"; em cima fica a beirada dos donos
+  var LG_DY = LG.cy - 37;    // enfeites desenhados para a lagoa antiga descem junto
+  var LG_DONO = 16;          // largura do boneco do dono na beirada
   var LG_LIM = 0.8;          // até onde (fração do raio da água) os patos nadam
   var LG_PATO = 11;          // largura do pato com nome, em pixels de desenho
   var LG_FILHOTE = 6.5;      // largura dos filhotes
@@ -715,19 +729,19 @@
     h += lgElipse(c.cx + 2, c.cy + 2, Math.round(c.rx * .78), Math.round(c.ry * .68), '#1d5fcc');
     h += lgElipse(c.cx + 3, c.cy + 3, Math.round(c.rx * .46), Math.round(c.ry * .38), '#1a52b4');
     // pedras
-    h += lgPx('#8a93a8', [[13, 52, 3, 2], [101, 20, 2, 2], [107, 49, 3, 2]]) + lgPx('#5d6478', [[13, 54, 3, 1], [101, 22, 2, 1], [107, 51, 3, 1]]);
+    h += lgPx('#8a93a8', [[13, 52 + LG_DY, 3, 2], [104, 28 + LG_DY, 2, 2], [107, 49 + LG_DY, 3, 2]]) + lgPx('#5d6478', [[13, 54 + LG_DY, 3, 1], [104, 30 + LG_DY, 2, 1], [107, 51 + LG_DY, 3, 1]]);
     // vitórias-régias
-    [[34, 44], [83, 30], [72, 52]].forEach(function (p, i) {
+    [[34, 44 + LG_DY], [83, 30 + LG_DY], [72, 52 + LG_DY]].forEach(function (p, i) {
       h += lgPx('#2fa35a', [[p[0] - 2, p[1], 5, 1], [p[0] - 3, p[1] + 1, 7, 1], [p[0] - 2, p[1] + 2, 5, 1]]);
       h += lgPx('#2470e0', [[p[0], p[1], 1, 2]]);
       if (i === 1) h += lgPx('#ff8fc8', [[p[0] + 1, p[1], 2, 1]]) + lgPx('#fff2a8', [[p[0] + 2, p[1], 1, 1]]);
     });
     // brilhos na água (piscam)
-    [[30, 24], [52, 20], [78, 22], [44, 50], [90, 42], [60, 34], [24, 36]].forEach(function (p, i) {
+    [[30, 24 + LG_DY], [52, 20 + LG_DY], [78, 22 + LG_DY], [44, 50 + LG_DY], [90, 42 + LG_DY], [60, 34 + LG_DY], [24, 36 + LG_DY]].forEach(function (p, i) {
       h += '<rect class="lg-brilho" style="animation-delay:-' + (i * .73).toFixed(2) + 's" x="' + p[0] + '" y="' + p[1] + '" width="' + (i % 2 ? 3 : 4) + '" height="1" fill="#a9d0ff"/>';
     });
     // taboas de trás (beirada de cima e laterais)
-    [[-160, [11, 14, 9]], [-128, [13, 10]], [-70, [10, 13, 8, 12]], [-30, [12, 9, 14]], [-6, [9, 12]], [186, [10, 13]]].forEach(function (t) {
+    [[-160, [11, 14, 9]], [-145, [13, 10]], [-25, [12, 9, 14]], [-6, [9, 12]], [186, [10, 13]]].forEach(function (t) {
       var b = lgBeira(t[0]); h += lgTouceira(b.x, b.y, t[1]);
     });
     return h;
@@ -784,10 +798,12 @@
     el.setAttribute('role', 'img');
     var vb = '0 0 ' + LG.w + ' ' + LG.h;
     el.innerHTML = '<svg class="lg-fundo" viewBox="' + vb + '" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">' + lgFundo() + '</svg>' +
+      '<div class="lg-camada lg-agua"></div><div class="lg-camada lg-donos"></div>' +
       '<div class="lg-camada lg-patos"></div>' +
       '<svg class="lg-frente" viewBox="' + vb + '" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">' + lgFrente() + '</svg>' +
-      '<div class="lg-camada lg-nomes"></div>';
-    lagoa = { el: el, camada: el.querySelector('.lg-patos'), nomes: el.querySelector('.lg-nomes'), patos: {}, fila: [], raf: 0, ultimo: 0, checa: 0 };
+      '<div class="lg-camada lg-ar"></div><div class="lg-camada lg-nomes"></div>';
+    lagoa = { el: el, camada: el.querySelector('.lg-patos'), nomes: el.querySelector('.lg-nomes'), patos: {}, fila: [], raf: 0, ultimo: 0, checa: 0,
+              agua: el.querySelector('.lg-agua'), donosEl: el.querySelector('.lg-donos'), ar: el.querySelector('.lg-ar'), donos: {}, migalhas: [], voando: [] };
     for (var i = 0; i < LG_FILHOTES; i++) {
       var f = lgNovo(false);
       if (i) { var lider = lagoa.fila[i - 1]; f.x = lider.x - 5; f.y = lider.y; }
@@ -797,8 +813,8 @@
 
   // põe na lagoa quem é pato hoje e tira quem deixou de ser
   function lagoaSync(lista) {
-    var quer = {}, nomes = [];
-    lista.forEach(function (x) { if (!quer[x.pato]) { quer[x.pato] = true; nomes.push(nameOf(x.pato)); } });
+    var quer = {}, nomes = [], donoDe = {};
+    lista.forEach(function (x) { if (!quer[x.pato]) { quer[x.pato] = true; donoDe[x.pato] = x.dono; nomes.push(nameOf(x.pato)); } });
     Object.keys(lagoa.patos).forEach(function (id) {
       if (quer[id]) return;
       var p = lagoa.patos[id];
@@ -810,15 +826,106 @@
         p = lagoa.patos[id] = lgNovo(true, nameOf(Number(id)));
         lagoa.camada.appendChild(p.el); lagoa.nomes.appendChild(p.nomeEl);
       }
+      p.dono = donoDe[id];
       var nm = nameOf(Number(id));
       if (p.nomeEl.textContent !== nm) p.nomeEl.textContent = nm;
       lgPos(p);
     });
+    lagoaDonos(lista);
     lagoa.el.setAttribute('aria-label', nomes.length
       ? 'Lagoa com ' + nomes.length + (nomes.length > 1 ? ' patos' : ' pato') + ' de hoje nadando: ' + nomes.join(', ')
       : 'Lagoa vazia de patos hoje, só com os filhotes nadando');
   }
 
+  // donos dos patos de hoje: em pé na beirada de cima, com um pão na mão
+  var LG_PAO = '<svg class="lg-pao" viewBox="0 0 6 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="#9a5a22" d="M1 0h4v1h1v2h-1v3h-4v-3h-1v-2h1z"/><path fill="#f5dfa6" d="M1 1h4v2h-1v2h-2v-2h-1z"/></svg>';
+  function lagoaDonos(lista) {
+    var ids = [];
+    lista.forEach(function (x) { if (ids.indexOf(x.dono) < 0) ids.push(x.dono); });
+    Object.keys(lagoa.donos).forEach(function (id) {
+      if (ids.indexOf(Number(id)) >= 0) return;
+      lagoa.donos[id].el.remove(); delete lagoa.donos[id];
+    });
+    var n = ids.length, topo = LG.cy - LG.ry - 1;
+    ids.forEach(function (id, i) {
+      var d = lagoa.donos[id];
+      if (!d) {
+        d = lagoa.donos[id] = { id: id, el: document.createElement('div'), prox: .6 + i * .9, joga: 0 };
+        d.el.className = 'lg-dono';
+        lagoa.donosEl.appendChild(d.el);
+      }
+      var html = spr(id, 'spr-dono') + LG_PAO;
+      if (d.html !== html) { d.el.innerHTML = html; d.html = html; }
+      d.x = n === 1 ? LG.cx : 22 + (LG.w - 44) * i / (n - 1);
+      d.y = topo;
+      d.el.style.left = (d.x / LG.w * 100) + '%';
+      d.el.style.top = (d.y / LG.h * 100) + '%';
+      d.el.style.width = (LG_DONO / LG.w * 100) + '%';
+    });
+  }
+  function lgPeca(cls) { var e = document.createElement('i'); e.className = cls; return e; }
+  function lgPoe(e, x, y) { e.style.left = (x / LG.w * 100) + '%'; e.style.top = (y / LG.h * 100) + '%'; }
+  // um dono joga dois pedaços de pão perto do seu pato
+  function lgJoga(d) {
+    var alvo = null;
+    Object.keys(lagoa.patos).forEach(function (id) { if (lagoa.patos[id].dono === d.id) alvo = lagoa.patos[id]; });
+    var hx = d.x + LG_DONO * .3, hy = d.y - LG_DONO * .55;
+    for (var k = 0; k < 2; k++) {
+      var zx = d.x + (Math.random() * 16 - 8), zy = LG.cy - LG.ry + 12 + Math.random() * 8;
+      if (alvo) { zx = zx * .5 + alvo.x * .5; zy = zy * .5 + alvo.y * .5; }
+      var q = lgDentro(zx + (k ? 3 : 0), zy + (k ? 1 : 0), LG_LIM);
+      var e = lgPeca('lg-miga');
+      lagoa.ar.appendChild(e);
+      lagoa.voando.push({ x0: hx, y0: hy, x1: q.x, y1: q.y, t: k ? -.12 : 0, d: .55 + Math.hypot(q.x - hx, q.y - hy) / 60, h: 7 + Math.random() * 4, dono: d.id, el: e });
+      lgPoe(e, hx, hy);
+    }
+  }
+  // pão: arremessos, pedaços boiando e os patos indo atrás do pão do seu dono
+  function lgPao(dt) {
+    Object.keys(lagoa.donos).forEach(function (id) {
+      var d = lagoa.donos[id];
+      if (d.joga > 0) { d.joga -= dt; if (d.joga <= 0) { d.el.classList.remove('joga'); lgJoga(d); } }
+      else if ((d.prox -= dt) <= 0) { d.joga = .18; d.prox = 2.4 + Math.random() * 1.6; d.el.classList.add('joga'); }
+    });
+    lagoa.voando = lagoa.voando.filter(function (f) {
+      f.t += dt;
+      if (f.t < 0) { f.el.style.visibility = 'hidden'; return true; }
+      f.el.style.visibility = '';
+      var k = Math.min(1, f.t / f.d);
+      lgPoe(f.el, f.x0 + (f.x1 - f.x0) * k, f.y0 + (f.y1 - f.y0) * k - f.h * 4 * k * (1 - k));
+      if (k < 1) return true;
+      lagoa.agua.appendChild(f.el);
+      var meus = lagoa.migalhas.filter(function (m) { return m.dono === f.dono; });
+      if (meus.length >= 4) { meus[0].el.remove(); lagoa.migalhas.splice(lagoa.migalhas.indexOf(meus[0]), 1); }
+      lagoa.migalhas.push({ x: f.x1, y: f.y1, dono: f.dono, idade: 0, el: f.el });
+      var r = lgPeca('lg-respingo'); lgPoe(r, f.x1, f.y1); lagoa.agua.appendChild(r);
+      setTimeout(function () { r.remove(); }, 600);
+      return false;
+    });
+    lagoa.migalhas = lagoa.migalhas.filter(function (m) {
+      if ((m.idade += dt) < 9) return true;
+      m.el.remove(); return false;
+    });
+  }
+  // pato com pão do dono boiando: nada mais rápido até ele e come
+  function lgCome(p, dt) {
+    if (p.bica > 0) { p.bica -= dt; return true; }
+    var alvo = null, best = 1e9;
+    lagoa.migalhas.forEach(function (m) {
+      if (m.dono !== p.dono) return;
+      var d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < best) { best = d; alvo = m; }
+    });
+    if (!alvo) return false;
+    if (best < 1.2) {
+      alvo.el.remove(); lagoa.migalhas.splice(lagoa.migalhas.indexOf(alvo), 1);
+      p.bica = .4; p.pausa = .3; return true;
+    }
+    var passo = Math.min(best, p.vel * 2.4 * dt);
+    p.x += (alvo.x - p.x) / best * passo; p.y += (alvo.y - p.y) / best * passo;
+    if (Math.abs(alvo.x - p.x) > .3) p.esq = alvo.x < p.x;
+    return true;
+  }
   function lgAnda(p, dt, rnd) {
     if (p.pausa > 0) { p.pausa -= dt; return; }
     var dx = p.alvo.x - p.x, dy = p.alvo.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
@@ -834,7 +941,8 @@
     var dt = lagoa.ultimo ? Math.min(.1, (agora - lagoa.ultimo) / 1000) : 0;
     lagoa.ultimo = agora;
     var ids = Object.keys(lagoa.patos), todos = ids.map(function (id) { return lagoa.patos[id]; });
-    todos.forEach(function (p) { lgAnda(p, dt, Math.random); });
+    lgPao(dt);
+    todos.forEach(function (p) { if (!lgCome(p, dt)) lgAnda(p, dt, Math.random); });
     // patos com nome não se amontoam: um empurra o outro de leve
     for (var i = 0; i < todos.length; i++) for (var j = i + 1; j < todos.length; j++) {
       var a = todos[i], b = todos[j], dx = b.x - a.x, dy = (b.y - a.y) * 1.6, d = Math.sqrt(dx * dx + dy * dy) || .01;
@@ -946,18 +1054,26 @@
      (1P em cima, com a raquete vermelha; 2P embaixo, com a preta). Com os dois escolhidos,
      tocar num lado da mesa define quem saca primeiro: a bolinha vai para aquele lado. */
   /* Com pontos, tocar num lado escolhe quem saca primeiro. No jogo rápido, escolhe quem venceu. */
+  function arrumaMesa(cur) {
+    if (!(st.rei && cur.indexOf(st.rei) >= 0)) cur = cur.filter(function (x) { return x != null; });
+    while (cur.length && cur[cur.length - 1] == null) cur.pop();
+    return cur;
+  }
+  function nPicked() { return st.picked.filter(function (x) { return x != null; }).length; }
   function prepSide(n, id, next) {
-    var pronto = st.picked.length === 2, rapido = st.modo === 'rapido';
+    var pronto = nPicked() === 2, rapido = st.modo === 'rapido';
     var marcado = pronto && (rapido ? st.vencedor === n : st.firstPick === n);
     var tag = '<span class="prep-tag p' + n + '">' + n + 'P</span>';
     var ball = marcado && !rapido ? '<svg class="bola-saque bounce" viewBox="0 0 6 6" shape-rendering="crispEdges" aria-hidden="true">' +
       '<path fill="#f4f7ff" d="M1 0h4v1h-4zM0 1h6v4h-6zM1 5h4v1h-4z"/><path fill="#b9c6f2" d="M4 4h1v1h-1zM1 4h1v1h-1z"/></svg>' : '';
     if (!id) {
-      return '<div class="prep-lado vazio' + (next ? ' proximo' : '') + '"><div class="vaga">' + tag +
-        '<span class="' + (next ? 'blink ' : '') + 'prep-msg">' + (next ? 'TOQUE NUM NOME' : '---') + '</span></div></div>';
+      var desafio = rapido && st.rei && st.picked.indexOf(st.rei) >= 0;
+      return '<div class="prep-lado vazio' + (next ? ' proximo' : '') + '"><div class="vaga">' + (desafio ? '<span class="vs-q" aria-hidden="true">?</span>' : tag) +
+        '<span class="' + (next ? 'blink ' : '') + 'prep-msg">' + (desafio ? 'PRÓXIMO: TOQUE NUM NOME' : next ? 'TOQUE NUM NOME' : '---') + '</span></div></div>';
     }
     var dica = rapido ? '2 toques se venceu' : 'toque para sacar';
-    var inner = tag + spr(id, 'spr-md', n === 2) + '<span class="prep-nm">' + esc(nameOf(id)) + '</span>' +
+    var coroa = rapido && id === st.rei ? '<span class="rei-tag">' + CROWN + 'FICA NA MESA' + (st.reiSerie > 1 ? ' · ' + st.reiSerie + ' SEGUIDAS' : '') + '</span>' : '';
+    var inner = tag + coroa + spr(id, 'spr-md', n === 2) + '<span class="prep-nm">' + esc(nameOf(id)) + '</span>' +
       (marcado ? (rapido ? winTag() + '<span class="prep-msg rap-dica">' + (st.busy ? 'REGISTRANDO...' : (st.rapTap && Date.now() < st.rapTap ? 'MAIS 1 TOQUE!' : '2 toques = registrar')) + '</span>'
         : serveTag('SACA PRIMEIRO')) : (pronto ? '<span class="prep-msg">' + dica + '</span>' : '')) + ball;
     if (!pronto) return '<div class="prep-lado">' + inner + '</div>';
@@ -967,6 +1083,7 @@
       ' aria-label="' + label + '">' + inner + '</button>';
   }
 
+  var CROWN = '<svg viewBox="0 0 8 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1h-1zM3 0h2v1h-2zM7 0h1v1h-1zM0 1h2v1h-2zM3 1h2v1h-2zM6 1h2v1h-2zM0 2h8v4h-8z"/></svg>';
   // selo verde do vencedor no jogo rápido, com um troféu em pixel
   function winTag() {
     return '<span class="win-chip"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">' +
@@ -983,22 +1100,23 @@
   }
 
   function viewSetup() {
-    var p = st.picked, rapido = st.modo === 'rapido';
+    var p = st.picked, rapido = st.modo === 'rapido', np = nPicked();
     var h = '<section>';
     h += avisosVitoria();
     h += modoToggle();
     h += '<div class="board mesa prep' + (rapido ? ' rapido' : '') + '">' +
       '<div class="mesa-linha" aria-hidden="true"></div>' +
-      prepSide(1, p[0], p.length === 0) +
-      '<div class="rede" aria-hidden="true"></div>' +
-      prepSide(2, p[1], p.length === 1) +
+      prepSide(1, p[0], !p[0]) +
+      '<div class="rede" aria-hidden="true">' + (rapido ? '<b class="vs-x">VS</b>' : '') + '</div>' +
+      prepSide(2, p[1], !!p[0] && !p[1]) +
       tablePaddle('r1' + (p[0] ? '' : ' apagada'), '#060a1d', '#e8283a', '#ff8f97') +
       tablePaddle('r2' + (p[1] ? '' : ' apagada'), '#c9d4ff', '#1b1f2e', '#4a5275') +
       '</div>';
     if (!st.loaded) {
       h += '<div class="note dim blink">Carregando jogadores...</div>';
     } else if (st.players.length) {
-      var dica = p.length < 2 ? 'Toque em 2 jogadores. O primeiro vira o 1P.'
+      var naMesa = rapido && st.rei && p.indexOf(st.rei) >= 0;
+      var dica = np < 2 ? (naMesa ? esc(nameOf(st.rei)) + ' fica na mesa. Toque no nome do próximo adversário.' : 'Toque em 2 jogadores. O primeiro vira o 1P.')
         : !rapido ? 'Toque no lado da mesa de quem vai sacar primeiro.'
         : 'Toque 2 vezes no lado da mesa de quem venceu para registrar.';
       h += '<div class="note prep-dica">' + dica + '</div>';
@@ -1020,17 +1138,18 @@
     h += '<div class="grow"></div>';
     if (rapido) {
       h += '<div class="box regras rapido-info"><span class="lbl">JOGO RÁPIDO</span>' +
-        '<div class="regras-resumo">SEM PLACAR · SÓ QUEM VENCEU · VALE 1 VITÓRIA NO RANKING</div></div>';
+        '<div class="regras-resumo">SEM PLACAR · SÓ QUEM VENCEU · VALE 1 VITÓRIA NO RANKING</div>' +
+        '<div class="regras-resumo">QUEM VENCE FICA NA MESA · SAI COM 1H SEM JOGO OU AO FECHAR O SITE</div></div>';
       if (st.startErr) h += '<div class="err" role="alert">' + esc(st.startErr) + '</div>';
       h += '<div class="legend">A vitória entra direto no ranking. Errou? Este aparelho pode desfazer por 2 minutos.</div>';
-      h += '<button class="btn go start" type="button" data-act="rapido"' + (p.length !== 2 || !st.vencedor || st.busy ? ' disabled' : '') + '>' +
+      h += '<button class="btn go start" type="button" data-act="rapido"' + (np !== 2 || !st.vencedor || st.busy ? ' disabled' : '') + '>' +
         (st.busy ? 'REGISTRANDO...' : 'REGISTRAR VITÓRIA') + '</button>';
       return h + '</section>';
     }
     h += regrasBox();
     if (st.startErr) h += '<div class="err" role="alert">' + esc(st.startErr) + '</div>';
     h += '<div class="legend">Ao iniciar, a partida fica ao vivo para todo mundo e só este aparelho marca os pontos.</div>';
-    h += '<button class="btn go start" type="button" data-act="start"' + (p.length !== 2 || st.busy ? ' disabled' : '') + '>' + (st.busy ? 'INICIANDO...' : 'INICIAR') + '</button>';
+    h += '<button class="btn go start" type="button" data-act="start"' + (np !== 2 || st.busy ? ' disabled' : '') + '>' + (st.busy ? 'INICIANDO...' : 'INICIAR') + '</button>';
     return h + '</section>';
   }
 
@@ -2078,9 +2197,13 @@
       case 'pick': {
         if (st.live) return;
         var id = Number(v), cur = st.picked.slice(), i = cur.indexOf(id);
-        if (i >= 0) cur.splice(i, 1);
-        else if (cur.length < 2) cur.push(id);
+        if (i >= 0) { cur[i] = null; if (st.rei === id) { st.rei = null; st.reiSerie = 0; } }
+        else if (cur[0] == null) cur[0] = id;
+        else if (cur[1] == null) cur[1] = id;
+        else if (st.rei && cur.indexOf(st.rei) >= 0) cur[1 - cur.indexOf(st.rei)] = id;
         else cur[1] = id;
+        cur = arrumaMesa(cur);
+        if (st.rei) st.reiAt = Date.now();
         // mudou quem está na mesa: o vencedor escolhido antes não vale mais
         set({ picked: cur, vencedor: 0, startErr: '' });
         break;
@@ -2252,7 +2375,15 @@
   }, 2000);
   render.lazy = (function () { var n = 0; return function () { if (++n % 15 === 0) render(); }; })();
   setInterval(function () { if (st.playing) push(); }, HEARTBEAT_MS);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { refreshLive(); refresh(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { checaMesa(); refreshLive(); refresh(); } });
+  var MESA_MS = 60 * 60 * 1000;
+  function checaMesa() {
+    if (!st.rei || st.busy || Date.now() - st.reiAt < MESA_MS) return;
+    var saiu = st.rei;
+    st.rei = null; st.reiSerie = 0;
+    if (st.picked.indexOf(saiu) >= 0) set({ picked: [], vencedor: 0 }); else render();
+  }
+  setInterval(checaMesa, 30000);
 
   st.eu = loadEu();
   st.regra = loadRegra(); st.regraTxt = regraTexto(st.regra);
