@@ -1092,7 +1092,13 @@
     'SANSAO': 'sansao', 'KAMIKAZE': 'kamikaze', 'BAILA VINI': 'baila-vini', 'REVERSO': 'reverso', 'BOMBEIRA': 'bombeira'
   };
   // versão dos desenhos: suba este número sempre que um GIF mudar, para o navegador não mostrar o antigo
-  var PERSONAGENS_V = 3;
+  var PERSONAGENS_V = 4;
+  /* cor de cada jogador: fundo do perfil e coluna atrás do boneco no ranking.
+     Quem tem boneco próprio tem a cor que combina com ele; os demais ganham uma da paleta, pelo número do jogador. */
+  var CORES = { bumblebee: '#f2b705', sushiman: '#e3172f', baiano: '#1f9d55', megalotron: '#2f6fe0', kamikaze: '#ff7a1a',
+                reverso: '#12a8b8', bombeira: '#e8458b', sansao: '#b0672a', 'baila-vini': '#8a3ffc' };
+  var PALETA = ['#1f9d55', '#8a3ffc', '#e3172f', '#2f6fe0', '#ff7a1a', '#12a8b8', '#e8458b', '#f2b705', '#b0672a', '#6dbb1f'];
+  function corDe(id) { var p = persona(id); return CORES[p] || PALETA[Math.abs(Number(id) || 0) % PALETA.length]; }
   function semAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(); }
   function persona(id) { return PERSONAGENS[semAcento(nameOf(id))] || 'encapuzado'; }
   // boneco do jogador; cls muda o tamanho (spr-xs, spr-sm, spr-md, spr-lg); vira = olhando para a esquerda
@@ -1668,7 +1674,7 @@
     var h = '<section>';
     h += '<div class="row adm-top"><button class="btn ghost" type="button" data-act="jogVoltar">VOLTAR</button>' +
       '<div class="lbl">JOGADOR</div></div>';
-    h += '<div class="box profile-head">' +
+    h += '<div class="box profile-head" style="--cor:' + corDe(id) + '">' +
       '<div class="perfil-cena"><img src="personagens/' + persona(id) + '-perfil.gif?v=' + PERSONAGENS_V + '" alt="' + esc(nome) + ', personagem em pixel art" width="320" height="320"></div>' +
       '<div class="profile-name rgb glow">' + esc(nome) + '</div>' + xpBar(mine.rank);
     // é pato de alguém no geral? tem patos no geral?
@@ -1995,7 +2001,7 @@
         '<span class="pod-num">0</span><span class="vt pod-sub"><span>lugar</span><span>vago</span></span><div class="pod-bloco">' + n + '</div></div>';
     }
     var won = flash && flash.winner === r.id, isMe = st.eu === r.id;
-    return '<div class="pod pod' + n + (won ? ' won' : '') + '" role="listitem" aria-label="' + n + 'º lugar: ' + esc(r.name) + ', ' + vitTxt(r.rank) + ' em ' + r.j + ' partidas">' +
+    return '<div class="pod pod' + n + (won ? ' won' : '') + '" style="--cor:' + corDe(r.id) + '" role="listitem" aria-label="' + n + 'º lugar: ' + esc(r.name) + ', ' + vitTxt(r.rank) + ' em ' + r.j + ' partidas">' +
       (n === 1 ? CROWN : '') + spr(r.id, n === 1 ? 'spr-pod1' : 'spr-pod') +
       '<span class="pod-nome">' + esc(r.name) + '</span>' +
       (isMe ? '<span class="eu-mini">VOCÊ</span>' : '') +
@@ -2059,8 +2065,8 @@
         jogaram.slice(3).forEach(function (r, k) {
           var won = flash && flash.winner === r.id, isMe = st.eu === r.id;
           var pct = Math.round(r.rank / r.j * 100);
-          h += '<div class="rl' + (won ? ' won' : '') + (isMe ? ' me' : '') + '" role="listitem">' +
-            '<span class="rl-pos">' + (k + 4) + 'º</span>' + spr(r.id, 'spr-xs') +
+          h += '<div class="rl' + (won ? ' won' : '') + (isMe ? ' me' : '') + '" style="--cor:' + corDe(r.id) + '" role="listitem">' +
+            '<span class="rl-pos">' + (k + 4) + 'º</span><span class="rl-cor">' + spr(r.id, 'spr-xs') + '</span>' +
             '<div class="rl-info"><div class="rl-nome"><span class="n">' + esc(r.name) + '</span>' + (isMe ? '<span class="eu-mini">VOCÊ</span>' : '') + '</div>' +
               '<span class="vt rl-resumo">' + vitTxt(r.rank) + ' · ' + r.d + (r.d === 1 ? ' derrota' : ' derrotas') + '</span></div>' +
             '<div class="rl-pct">' + (won ? '<span class="plus blink">+1</span>' : '') + '<span>' + pct + '%</span>' +

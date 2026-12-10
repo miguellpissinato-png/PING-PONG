@@ -103,7 +103,18 @@ def cenario(t):
     # sombra embaixo do boneco
     img[fy + 1, int(cx) - 7:int(cx) + 7] = _hex('#081a4d')
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).convert('RGBA')
-    return im
+    # o fundo acima da placa fica transparente: no site aparece ali a cor do jogador (só a torcida fica, em silhueta)
+    a = np.array(im)
+    ceu = np.zeros((H, W), bool); ceu[:LED, :] = True
+    torcida = np.zeros((H, W), bool)
+    rnd = random.Random(7)
+    for y in range(LED - 12, LED - 1, 3):
+        for x in range(y % 2, W, 3):
+            if rnd.random() < .82:
+                rnd.random(); torcida[y:y + 2, x:x + 2] = True
+    a[ceu & ~torcida, 3] = 0
+    a[ceu & torcida, :3] = (6, 12, 34)
+    return Image.fromarray(a)
 
 def slug(n):
     return n.lower().replace(' ', '-').replace('ã', 'a')
