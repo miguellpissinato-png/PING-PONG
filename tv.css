@@ -324,3 +324,159 @@ nav.tabs { gap: 2px; }
 /* perfil: o fundo da arena e da ficha na cor do jogador */
 .profile-head { background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 38%, #071433) 0%, rgba(255,255,255,.03) 70%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), inset 0 4px 0 var(--cor); }
 .perfil-cena { background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 45%, #040b22) 0%, var(--cor) 62%); }
+
+/* ---------- aba Jogadores: cartões com a ponta cortada ----------
+   Cada jogador é um retângulo escuro com a ponta direita cortada na diagonal; o triângulo
+   que sobra fica na cor do jogador. O boneco fica numa coluna da mesma cor, à esquerda. */
+.jog-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 27em), 1fr)); gap: var(--gap-s); }
+.jcard { --x: clamp(34px, 5.4vmin, 58px); --gapc: 6px; position: relative; isolation: isolate; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "pos bon info nums"; align-items: center; gap: 0 .75em; min-height: calc(var(--tap) * 1.5); width: 100%;
+  padding: 0 calc(var(--x) + var(--gapc) + .3em) 0 0; border: 0; background: none; color: #fff; text-align: left; font: inherit; cursor: pointer; }
+.jcard::before { content: ''; position: absolute; z-index: -2; inset: 0 var(--gapc) 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--x)) 100%, 0 100%);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--cor) 30%, #0b1a4a) 0%, #0b1844 45%, #081233 100%),
+              repeating-linear-gradient(115deg, rgba(255,255,255,.04) 0 2px, transparent 2px 12px); }
+.jcard::after { content: ''; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; width: var(--x); background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 80%, #fff), var(--cor));
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.jcard:hover::before { filter: brightness(1.18); }
+.jcard:active { transform: translateY(1px); }
+.jcard:focus-visible { outline: 2px solid var(--yl); outline-offset: 2px; }
+.jcard.eu .jc-nome::after { content: 'VOCÊ'; margin-left: .5em; vertical-align: .2em; background: var(--yl); color: var(--n1); font: italic 800 var(--fs-xs)/1 var(--ff); padding: .15em .4em; }
+.jc-pos { grid-area: pos; padding-left: .7em; min-width: 2.4em; font: italic 800 var(--fs-md)/1 var(--ff); color: var(--mut); }
+.jc-boneco { grid-area: bon; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; padding: .35em .5em 0; min-width: 3.4em;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 45%, transparent), var(--cor)); box-shadow: inset 0 3px 0 rgba(255,255,255,.3); }
+.jc-boneco .spr { height: clamp(44px, 7.6vmin, 76px); margin: 0; }
+.jc-info { grid-area: info; display: flex; flex-direction: column; gap: .3em; min-width: 0; padding: .55em 0; }
+.jc-nome { font: italic 800 var(--fs-md)/1 var(--ff); text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jc-tag { align-self: flex-start; background: var(--rd); color: #fff; font: italic 800 var(--fs-xs)/1 var(--ff); text-transform: uppercase; padding: .3em .9em .25em .5em; clip-path: polygon(0 0, 100% 0, calc(100% - .45em) 100%, 0 100%); }
+.jc-nums { grid-area: nums; display: flex; gap: .85em; align-items: center; }
+.jc-n { display: flex; flex-direction: column; align-items: center; min-width: 2.2em; }
+.jc-n b { font: italic 800 var(--fs-md)/1 var(--ff); font-variant-numeric: tabular-nums; }
+.jc-n i { font: 700 calc(var(--fs-xs) * .82)/1.3 var(--ff); font-style: normal; color: var(--mut); letter-spacing: .03em; }
+.jc-n.v b { color: #3ee08f; }
+.jc-n.d b { color: #ff6b78; }
+.jc-n.p b { color: var(--yl); }
+.jcard .xp { font-size: var(--fs-xs); }
+/* "você neste aparelho": o mesmo cartão, maior */
+.jcard.eu-card { --x: clamp(48px, 8vmin, 90px); min-height: calc(var(--tap) * 2.3); box-shadow: none; flex: none; }
+.jcard.eu-card .jc-boneco { padding: .5em 1em 0; }
+.jcard.eu-card .jc-boneco .spr { height: clamp(70px, 13vmin, 130px); }
+.jcard.eu-card .jc-info { padding-left: .2em; }
+.jcard.eu-card .jc-nome { font-size: calc(var(--fs-lg) * .82); }
+.jcard.eu-card { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "bon info nums"; }
+@media (max-width: 560px) {
+  .jcard { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "pos bon info" "pos bon nums"; padding-bottom: .5em; }
+  .jc-info { padding-bottom: .2em; }
+  .jc-nums { justify-content: flex-start; }
+  .jc-n { align-items: flex-start; }
+  .jcard.eu-card { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "bon info" "bon nums"; }
+}
+
+/* ---------- perfil do jogador ---------- */
+.perfil-hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 20em) minmax(0, 1fr); align-items: center; gap: var(--gap);
+  padding: var(--gap); padding-right: calc(var(--gap) + 3em); text-align: left; overflow: hidden;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--cor) 42%, #0b1a4a) 0%, #0b1844 55%, #081233 100%); box-shadow: inset 0 4px 0 var(--cor); }
+.perfil-hero::before { content: ''; position: absolute; z-index: -1; inset: 0; background: repeating-linear-gradient(115deg, rgba(255,255,255,.04) 0 2px, transparent 2px 12px); }
+.perfil-hero::after { content: ''; position: absolute; z-index: -1; right: 0; bottom: 0; width: clamp(80px, 16vmin, 200px); height: 100%; background: var(--cor);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: .95; }
+.perfil-hero .perfil-cena { width: 100%; box-shadow: 0 0 0 3px rgba(255,255,255,.85), 0 18px 30px -14px #000; }
+.ph-info { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--gap-s) * .9); min-width: 0; }
+.perfil-hero .profile-name { font: italic 800 calc(var(--fs-lg) * 1.15)/.95 var(--ff); text-transform: uppercase; text-align: left; word-break: break-word;
+  text-shadow: .05em .05em 0 color-mix(in srgb, var(--cor) 70%, #000); }
+.ph-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.ph-n { display: flex; flex-direction: column; gap: .2em; padding: .5em .6em .45em; background: rgba(4,11,34,.55); border-left: 4px solid var(--cor); min-width: 0; }
+.ph-n b { font: italic 800 calc(var(--fs-lg) * .78)/1 var(--ff); font-variant-numeric: tabular-nums; }
+.ph-n i { font: 700 var(--fs-xs)/1.1 var(--ff); font-style: normal; color: var(--mut); letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; }
+.ph-n.v b { color: #3ee08f; }
+.ph-n.d b { color: #ff6b78; }
+.ph-n.p b { color: var(--yl); }
+.ph-barra { width: 100%; height: 8px; background: var(--rd); display: flex; }
+.ph-barra span { background: var(--yl); }
+.perfil-hero .row.center { justify-content: flex-start; }
+.perfil-hero .pato-tag { align-self: flex-start; }
+.perfil-hero .add-form { max-width: 100%; }
+@media (max-width: 640px) {
+  .perfil-hero { grid-template-columns: 1fr; padding-right: var(--gap); }
+  .perfil-hero .perfil-cena { width: min(100%, 17em); justify-self: center; }
+  .perfil-hero::after { width: 42%; height: 40%; }
+  .ph-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* confrontos no perfil: o mesmo cartão de ponta cortada, na cor do adversário */
+.conf-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: 6px; }
+.conf { --x: clamp(28px, 4.4vmin, 46px); position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 .7em;
+  min-height: calc(var(--tap) * 1.2); padding-right: calc(var(--x) + 10px); }
+.conf::before { content: ''; position: absolute; z-index: -2; inset: 0 6px 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--x)) 100%, 0 100%);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--cor) 24%, #0b1a4a), #081233 70%); }
+.conf::after { content: ''; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; width: var(--x); background: var(--cor); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.conf-cor { align-self: stretch; display: grid; place-items: center; padding: 0 .5em; background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 55%, transparent), var(--cor)); }
+.conf-info { display: flex; flex-direction: column; min-width: 0; padding: .4em 0; }
+.conf-k { font: 700 var(--fs-xs)/1 var(--ff); color: var(--mut); }
+.conf-nome { font: italic 800 var(--fs-md)/1.05 var(--ff); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conf-sub { font: 600 var(--fs-xs)/1.2 var(--ff); color: var(--ink-dim); }
+.conf.v .conf-sub { color: #3ee08f; }
+.conf.d .conf-sub { color: #ff6b78; }
+.conf-placar { display: flex; align-items: baseline; gap: .25em; background: #fff; color: var(--n1); padding: .2em .55em .1em; clip-path: polygon(.35em 0, 100% 0, calc(100% - .35em) 100%, 0 100%); }
+.conf-placar b { font: italic 800 var(--fs-md)/1 var(--ff); }
+.conf-placar i { font: italic 700 var(--fs-xs) var(--ff); }
+.conf.v .conf-placar b:first-child { color: #0f8a4f; }
+.conf.d .conf-placar b:last-child { color: var(--rd); }
+/* últimas partidas: o rosto do adversário */
+.match-line.ult { align-items: center; border-bottom-color: rgba(255,255,255,.08); }
+.match-line.ult .cara { --d: clamp(26px, 4.4vmin, 40px); --anel: var(--cor); }
+.match-line.ult .vt b { font-style: italic; font-weight: 800; color: #fff; }
+.match-line .res { font: italic 800 var(--fs-xs) var(--ff); padding: .25em .5em; clip-path: polygon(0 0, 100% 0, calc(100% - .35em) 100%, 0 100%); padding-right: .8em; }
+.match-line .res.w { background: #1fd17c; color: var(--n1); }
+.match-line .res.l { background: var(--rd); color: #fff; }
+
+/* ---------- lagoa ocupando a aba inteira ---------- */
+.lagoa-sec { gap: var(--gap-s); }
+.lagoa-palco { flex: 1 1 0; min-height: clamp(240px, 42vh, 2000px); display: flex; align-items: center; justify-content: center; container-type: size; overflow: hidden;
+  background-color: #0f3a1f;
+  background-image: radial-gradient(#17552c 1px, transparent 1.5px), radial-gradient(#22703a 1px, transparent 1.5px);
+  background-size: 14px 11px, 23px 17px; background-position: 0 0, 7px 5px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), inset 0 0 60px rgba(0,0,0,.35); }
+.lagoa-palco .lagoa { flex: none; width: min(calc(100cqw * 1.28), calc(100cqh * 120 / 86)); max-width: none; min-width: 0; height: auto; margin: 0; box-shadow: none; }
+.lagoa-tit { font: italic 800 var(--fs-md) var(--ff); text-transform: uppercase; text-shadow: none; }
+.lagoa-data { font: 700 var(--fs-xs) var(--ff); color: var(--yl); text-transform: uppercase; }
+.lagoa-sec .pato-box { flex: none; }
+.lagoa-sec .legend { flex: none; }
+
+/* ---------- patão: cai do céu e fica na lagoa ---------- */
+.lg-pato.patao { z-index: 3; filter: drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
+.lg-pato.patao.cai { animation: lg-cai 1.15s cubic-bezier(.55, 0, 1, .45) both; }
+@keyframes lg-cai { from { translate: 0 -340%; } 88% { translate: 0 6%; } to { translate: 0 0; } }
+.lg-nome.patao { font: italic 800 clamp(11px, 2vmin, 20px)/1 var(--ff); background: var(--rd); color: #fff; box-shadow: inset 0 0 0 2px var(--yl); padding: .35em .6em .3em; }
+.lg-nome.patao::before { content: 'PATÃO · '; color: var(--yl); }
+.lg-nome.cai { opacity: 0; }
+.patao-resp { width: calc(16 / 120 * 100%); border-width: 2px; animation-duration: .9s; }
+.pato-linha.patao { box-shadow: inset 4px 0 0 var(--rd); }
+.pato-linha.patao .pato-frase { color: var(--yl); }
+.pato-linha.patao .pato-svg { transform: scale(1.35); }
+@media (prefers-reduced-motion: reduce) { .lg-pato.patao.cai { animation: none; } }
+
+/* ---------- Partida: banners dos jogadores para escolher, em grade compacta ---------- */
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5em), 1fr)); gap: 6px; flex: none; }
+.pcard { --x: clamp(18px, 3.2vmin, 30px); position: relative; isolation: isolate; display: flex; align-items: center; gap: .55em; min-width: 0; width: 100%;
+  min-height: clamp(44px, 6.4vmin, 60px); padding: 0 calc(var(--x) + 8px) 0 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pcard::before { content: ''; position: absolute; z-index: -2; inset: 0 5px 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--x)) 100%, 0 100%);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--cor) 28%, #0b1a4a), #081233 80%); }
+.pcard::after { content: ''; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; width: var(--x); background: var(--cor); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.pc-cor { align-self: stretch; display: grid; place-items: center; flex: none; padding: 0 .4em; min-width: 2.6em; font: italic 800 var(--fs-md)/1 var(--ff);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 50%, transparent), var(--cor)); }
+.pc-cor .cara { --d: clamp(28px, 4.6vmin, 44px); }
+.pc-nome { flex: 1; min-width: 0; font: italic 800 var(--fs-sm)/1 var(--ff); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-badge { flex: none; font: italic 800 var(--fs-xs)/1 var(--ff); padding: .25em .4em; background: var(--n1); color: var(--yl); }
+.pcard:hover::before { filter: brightness(1.2); }
+.pcard:focus-visible { outline: 2px solid var(--yl); outline-offset: 2px; }
+.pcard.on::before { background: var(--yl); }
+.pcard.on .pc-nome { color: var(--n1); }
+.pcard.p1 .pc-badge { background: var(--rd); color: #fff; }
+.pcard.p2 .pc-badge { background: var(--bl); color: #fff; }
+.pcard.novo .pc-nome { color: var(--ink-dim); }
+/* em pé no celular: o palco encolhe um pouco para os banners caberem sem rolar */
+@media (orientation: portrait) { .vs-palco { height: clamp(220px, 38vh, 560px); } .pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (orientation: portrait) and (min-width: 700px) { .pick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.lagoa-sec .pato-box { box-shadow: none; background: rgba(255,255,255,.05); border-left: 4px solid var(--rd); }
+.lagoa-sec .pato-linha + .pato-linha { border-top-color: rgba(255,255,255,.12); }
+.pato-frase { font: italic 800 var(--fs-sm) var(--ff); text-transform: uppercase; }
