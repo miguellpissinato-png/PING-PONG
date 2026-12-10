@@ -117,15 +117,17 @@ O endereço do banco e a chave pública ficam no topo do `app.js`. A chave públ
 | Arquivo | Conteúdo |
 | --- | --- |
 | `index.html` | Estrutura da tela |
-| `style.css` | Visual arcade e efeitos de CRT |
+| `style.css` | Estrutura do visual (tamanhos, grades, mesa) |
+| `tv.css` | Estilo TV: cores, letras, tarjas e letreiro |
 | `app.js` | Lógica do placar, cadastro e ranking |
 
-Fontes: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) e [VT323](https://fonts.google.com/specimen/VT323), via Google Fonts.
+Fonte: [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed), via Google Fonts.
 
-## Visual: Lagoa Noturna
+## Visual: estilo TV
 
-- Tema noturno (verde-azulado, pedra e musgo, lanternas de papel acesas), fontes Pixelify Sans e VT323. As regras de cor ficam em `noturna.css`, carregado depois de `style.css`.
+- O placar como transmissão esportiva ao vivo: azul-noite, azul TV, vermelho e amarelo, letra Barlow Condensed pesada e itálica. Marca "DE" e relógio no topo, letreiro amarelo correndo embaixo, botões e abas em tarjas com corte diagonal, mesa azul com linhas brancas. As regras ficam em `tv.css`, carregado depois de `style.css`.
+- **Chuva de patos:** quando quem já é pato de alguém (hoje, na semana, no mês ou no geral) perde de novo para o mesmo adversário, patos são jogados de baixo para cima na tela, caem de volta e se ouve um quack (som feito pelo navegador, sem arquivo). Aparece em todos os aparelhos com o placar aberto; o som só toca depois de a pessoa ter tocado na tela pelo menos uma vez, regra dos navegadores.
 - Menu embaixo, com ícones: Partida, Ranking, Histórico, Jogadores e Lagoa.
-- **Personagens:** cada jogador tem um boneco em pixel art animado (GIF) em `personagens/`, escolhido pelo nome: SUSHIMAN, BUMBLEBEE, BAIANO, MEGALOTRON, SANSÃO, KAMIKAZE, BAILA VINI, REVERSO e BOMBEIRA. Nome sem boneco próprio usa o ENCAPUZADO. O boneco aparece na escolha de jogadores, no placar ao vivo, no pódio e na lista do ranking, nos confrontos do histórico, na lista de jogadores e, grande e num dojo com lanternas, no perfil.
+- **Personagens:** cada jogador tem um boneco em pixel art animado (GIF) em `personagens/`, escolhido pelo nome: SUSHIMAN, BUMBLEBEE, BAIANO, MEGALOTRON, SANSÃO, KAMIKAZE, BAILA VINI, REVERSO e BOMBEIRA. Nome sem boneco próprio usa o ENCAPUZADO. O boneco aparece na escolha de jogadores, no placar ao vivo, no pódio e na lista do ranking, nos confrontos do histórico, na lista de jogadores e, grande numa arena com holofote e placa de LED, no perfil. Nas listas aparece só o rosto, num círculo. Os bonecos têm um contorno claro de 1 pixel (recorte de TV).
 - Para criar ou mudar um boneco: desenhe em `personagens/fonte/desenhos.py` (uma letra por pixel), rode `python3 personagens/fonte/gerar.py` e acrescente o nome em `PERSONAGENS` no `app.js`. Ao mudar um desenho, suba `PERSONAGENS_V` no `app.js` para os navegadores pegarem o GIF novo.
 - **Nível:** 1 nível a cada 10 vitórias no geral, com barra de XP até o próximo, na lista de jogadores e no perfil.
