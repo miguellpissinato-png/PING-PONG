@@ -25,6 +25,8 @@
   var MODO_KEY = 'disputa-elsys-modo';          // último tipo de partida usado neste aparelho: 'pontos' ou 'rapido'
   var PERIODO_KEY = 'disputa-elsys-periodo';   // último período escolhido no Ranking e no Histórico neste aparelho
   var UNDO_MS = 2 * 60 * 1000;                  // jogo rápido registrado pode ser desfeito neste prazo (no aparelho que registrou)
+  var FILA_KEY = 'disputa-elsys-fila';          // vitórias guardadas neste aparelho enquanto o placar online estava fora
+  var CACHE_KEY = 'disputa-elsys-cache';        // última lista de jogadores e partidas, para o site abrir mesmo com o banco fora
 
   var st = {
     tab: 'partida',
@@ -77,10 +79,14 @@
     opts = opts || {};
     var headers = { apikey: DB_KEY, 'Content-Type': 'application/json' };
     if (opts.prefer) headers.Prefer = opts.prefer;
+    var ctrl = opts.timeout && window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, opts.timeout) : 0;
     return fetch(DB_URL + '/rest/v1/' + path, {
       method: opts.method || 'GET', headers: headers,
-      body: opts.body ? JSON.stringify(opts.body) : undefined
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
+      clearTimeout(timer);
       if (r.ok) return r.status === 204 ? null : r.text().then(function (t) { return t ? JSON.parse(t) : null; });
       return r.text().then(function (t) {
         var err = new Error('HTTP ' + r.status); err.status = r.status;
@@ -90,7 +96,9 @@
       });
     });
   }
-  function rpc(fn, args) { return api('rpc/' + fn, { method: 'POST', body: args }); }
+  function rpc(fn, args, timeout) { return api('rpc/' + fn, { method: 'POST', body: args, timeout: timeout }); }
+  // falha de conexão (sem resposta, tempo esgotado ou o banco fora do ar), e não uma recusa do banco
+  function semRede(err) { return !err || !err.status || err.status >= 500 || err.status === 408 || err.status === 429; }
 
   /* Converte um horário do banco em microssegundos desde 1970. O banco e o tempo real mandam formatos
      como "2026-10-20T18:16:00.775056+00:00" e "2026-10-20 18:16:00.775056+00"; o Safari não lê
@@ -305,6 +313,8 @@
   }
 
   var lastSnapshot = '';
+  var dbMatches = [];
+  var doCache = false;  // a tela está com a lista salva no aparelho, ainda sem a do banco   // partidas que vieram do banco (sem as guardadas no aparelho)
   function refresh() {
     return Promise.all([
       api('jogadores?select=id,nome,ativo&order=nome.asc'),
@@ -313,27 +323,112 @@
       var snap = JSON.stringify(res);
       var wasErr = st.netErr;
       st.loaded = true; st.netErr = false;
+      if (loadFila().length) enviaFila();
       if (snap === lastSnapshot && !wasErr) return;
       lastSnapshot = snap;
-      var names = {}, players = [], active = {};
-      res[0].forEach(function (j) {
-        names[j.id] = j.nome;
-        if (j.ativo) { players.push({ id: j.id, name: j.nome }); active[j.id] = true; }
-      });
-      st.names = names; st.players = players; st.matches = res[1];
-      noticeNewMatch(res[1]);
-      // partida desfeita (jogo rápido) ou apagada: tira o destaque e o DESFAZER dela
-      var existe = {}; res[1].forEach(function (m) { existe[m.id] = true; });
-      if (st.winFlash && !existe[st.winFlash.match]) st.winFlash = null;
-      if (st.rapidoFeito && !existe[st.rapidoFeito.id]) { st.rapidoFeito = null; st.rapidoArm = false; }
-      st.picked = arrumaMesa(st.picked.map(function (id) { return id != null && active[id] ? id : null; }));
-      if (st.rei && !active[st.rei]) { st.rei = null; st.reiSerie = 0; st.picked = arrumaMesa(st.picked); }
-      if (st.delArm && !active[st.delArm]) st.delArm = null;
-      if (st.tab === 'admin') loadAdmin();
-      render();
+      try { localStorage.setItem(CACHE_KEY, snap); } catch (e) {}
+      // a 1ª carga do banco depois da lista salva não faz piscar as partidas que outros salvaram nesse meio-tempo
+      if (doCache && st.seenMatches) res[1].forEach(function (m) { st.seenMatches[m.id] = true; });
+      doCache = false;
+      aplicaDados(res);
     }).catch(function () {
       if (!st.netErr || !st.loaded) { st.netErr = true; st.loaded = true; render(); }
     });
+  }
+  function aplicaDados(res) {
+    var names = {}, players = [], active = {};
+    res[0].forEach(function (j) {
+      names[j.id] = j.nome;
+      if (j.ativo) { players.push({ id: j.id, name: j.nome }); active[j.id] = true; }
+    });
+    st.names = names; st.players = players; dbMatches = res[1];
+    juntaPartidas();
+    noticeNewMatch(st.matches);
+    // partida desfeita (jogo rápido) ou apagada: tira o destaque e o DESFAZER dela
+    var existe = {}; st.matches.forEach(function (m) { existe[m.id] = true; });
+    if (st.winFlash && !existe[st.winFlash.match]) st.winFlash = null;
+    if (st.rapidoFeito && !existe[st.rapidoFeito.id]) { st.rapidoFeito = null; st.rapidoArm = false; }
+    st.picked = arrumaMesa(st.picked.map(function (id) { return id != null && active[id] ? id : null; }));
+    if (st.rei && !active[st.rei]) { st.rei = null; st.reiSerie = 0; st.picked = arrumaMesa(st.picked); }
+    if (st.delArm && !active[st.delArm]) st.delArm = null;
+    if (st.tab === 'admin') loadAdmin();
+    render();
+  }
+  // o site abre com a última lista salva no aparelho, para dar para jogar mesmo com o banco fora do ar
+  function carregaCache() {
+    try {
+      var res = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (!res || !Array.isArray(res[0]) || !Array.isArray(res[1])) return;
+      st.loaded = true; doCache = true;
+      aplicaDados(res);
+    } catch (e) {}
+  }
+
+  /* ---------- vitórias guardadas no aparelho ----------
+     Se o placar online está fora do ar na hora de registrar um jogo rápido, a vitória fica guardada
+     neste aparelho e já conta no ranking daqui. Quando a conexão volta, ela sobe sozinha para o banco,
+     com o horário em que foi jogada. Cada vitória tem uma chave própria: reenviar nunca grava duas vezes. */
+  function loadFila() {
+    try { var f = JSON.parse(localStorage.getItem(FILA_KEY) || '[]'); return Array.isArray(f) ? f : []; } catch (e) { return []; }
+  }
+  function saveFila(f) {
+    try { if (f.length) localStorage.setItem(FILA_KEY, JSON.stringify(f)); else localStorage.removeItem(FILA_KEY); } catch (e) {}
+  }
+  function filaId(chave) { return 'fila-' + chave; }
+  function guardaVitoria(item) {
+    var f = loadFila(); f.push(item); saveFila(f);
+    juntaPartidas();
+  }
+  function tiraDaFila(chave) {
+    saveFila(loadFila().filter(function (x) { return x.chave !== chave; }));
+  }
+  // partidas do banco + as guardadas neste aparelho, mais recentes primeiro
+  function juntaPartidas() {
+    var fila = loadFila();
+    if (!fila.length) { st.matches = dbMatches; return; }
+    var guardadas = fila.map(function (x) {
+      return { id: filaId(x.chave), jogador_a: x.a, jogador_b: x.b, jogos_a: x.v === 1 ? 1 : 0, jogos_b: x.v === 2 ? 1 : 0,
+               pontos_a: 0, pontos_b: 0, criado_em: new Date(x.quando).toISOString(),
+               regra_pontos: 1, regra_vantagem: false, regra_direto: null, regra_jogos: 1, rapido: true, guardada: true };
+    });
+    st.matches = guardadas.concat(dbMatches).sort(function (x, y) { return tsMicros(y.criado_em) - tsMicros(x.criado_em); });
+  }
+  var enviando = false;
+  function enviaFila() {
+    if (enviando) return;
+    var f = loadFila();
+    if (!f.length) return;
+    enviando = true;
+    var x = f[0];
+    rpc('registrar_jogo_rapido_atrasado', { p_jogador_a: x.a, p_jogador_b: x.b, p_vencedor: x.v, p_chave: x.chave,
+                                            p_quando: new Date(x.quando).toISOString() }, 15000)
+      .catch(function (err) {
+        // banco ainda sem a função nova: registra como um jogo rápido comum (com o horário do envio)
+        if (err && err.status === 404 && err.body && err.body.code === 'PGRST202')
+          return rpc('registrar_jogo_rapido', { p_jogador_a: x.a, p_jogador_b: x.b, p_vencedor: x.v, p_chave: x.chave }, 15000);
+        throw err;
+      })
+      .then(function (id) {
+        id = Number(id);
+        // a vitória já apareceu neste aparelho: ao chegar do banco, não pisca nem chove pato de novo
+        if (st.seenMatches) st.seenMatches[id] = true;
+        if (st.winFlash && st.winFlash.match === filaId(x.chave)) st.winFlash.match = id;
+        if (st.rapidoFeito && st.rapidoFeito.chave === x.chave) st.rapidoFeito.id = id;
+        tiraDaFila(x.chave);
+        enviando = false;
+        if (loadFila().length) enviaFila(); else { juntaPartidas(); render(); refresh(); }
+      })
+      .catch(function (err) {
+        enviando = false;
+        var faltaNoBanco = err && err.status === 404 && err.body && err.body.code === 'PGRST202';
+        var depois = err && (err.code === 'repetida' || err.code === 'em_partida');
+        if (semRede(err) || faltaNoBanco || depois) { render(); return; } // tenta de novo mais tarde
+        // o banco recusou (ex.: um dos jogadores foi apagado): essa vitória não tem como subir
+        tiraDaFila(x.chave);
+        juntaPartidas();
+        alertRanking('Uma vitória guardada no aparelho não pôde subir: ' + nameOf(x.a) + ' x ' + nameOf(x.b) + '. Um dos jogadores saiu da lista.');
+        enviaFila();
+      });
   }
 
   /* Quando aparece uma partida salva que este aparelho ainda não conhecia, o vencedor ganha destaque
@@ -550,12 +645,26 @@
   function registerQuick() {
     if (st.busy || nPicked() !== 2) return;
     if (st.vencedor !== 1 && st.vencedor !== 2) { set({ startErr: QUICK_MSG.vencedor_invalido }); return; }
-    var a = st.picked[0], b = st.picked[1], v = st.vencedor, chave = newKey();
+    var a = st.picked[0], b = st.picked[1], v = st.vencedor, chave = newKey(), quando = Date.now();
     set({ busy: true, startErr: '' });
-    rpc('registrar_jogo_rapido', { p_jogador_a: a, p_jogador_b: b, p_vencedor: v, p_chave: chave })
+    // com vitórias ainda na fila, esta entra atrás delas, para subirem na ordem em que foram jogadas
+    var registro = loadFila().length
+      ? Promise.reject(new Error('fila'))
+      : rpc('registrar_jogo_rapido', { p_jogador_a: a, p_jogador_b: b, p_vencedor: v, p_chave: chave }, 10000);
+    registro
+      .catch(function (err) {
+        if (err.status && !semRede(err)) throw err;
+        // placar online fora do ar: guarda neste aparelho e envia quando a conexão voltar
+        guardaVitoria({ a: a, b: b, v: v, chave: chave, quando: quando });
+        noticeNewMatch(st.matches);
+        st.netErr = true;
+        setTimeout(enviaFila, 3000);
+        return filaId(chave);
+      })
       .then(function (id) {
         st.busy = false;
-        st.rapidoFeito = { id: Number(id), chave: chave, a: a, b: b, winner: v === 1 ? a : b, loser: v === 1 ? b : a, until: Date.now() + UNDO_MS };
+        var guardada = typeof id === 'string';
+        st.rapidoFeito = { id: guardada ? id : Number(id), chave: chave, a: a, b: b, winner: v === 1 ? a : b, loser: v === 1 ? b : a, until: Date.now() + UNDO_MS };
         st.rapidoArm = false;
         setTimeout(function () {
           if (st.rapidoFeito && Date.now() >= st.rapidoFeito.until) { st.rapidoFeito = null; st.rapidoArm = false; render(); }
@@ -566,7 +675,7 @@
         // o vencedor continua no mesmo lado da mesa; o lado de quem perdeu fica livre
         set({ picked: v === 1 ? [ganhou] : [null, ganhou], vencedor: 0, firstPick: 1, novo: false, tab: 'partida' });
         view.scrollTop = 0;
-        refresh();
+        if (!guardada) refresh();
       })
       .catch(function (err) {
         var faltaNoBanco = err.status === 404 && err.body && err.body.code === 'PGRST202';
@@ -581,7 +690,10 @@
     if (st.busy || !f) return;
     if (!st.rapidoArm) { set({ rapidoArm: true }); return; }
     set({ busy: true, rapidoArm: false });
-    rpc('desfazer_jogo_rapido', { p_id: f.id, p_chave: f.chave }).then(function () {
+    var naFila = typeof f.id === 'string' && loadFila().some(function (x) { return x.chave === f.chave; });
+    (naFila ? Promise.resolve(tiraDaFila(f.chave)).then(juntaPartidas)
+      : typeof f.id === 'string' ? Promise.reject({ code: 'sem_permissao' })
+      : rpc('desfazer_jogo_rapido', { p_id: f.id, p_chave: f.chave })).then(function () {
       st.busy = false;
       if (st.winFlash && st.winFlash.match === f.id) st.winFlash = null;
       // volta para a mesa com os mesmos jogadores, para registrar de novo se foi engano
@@ -1165,7 +1277,10 @@
     var bar = '<nav class="tabs" aria-label="Seções do placar">' + t('partida', icone('partida') + '<span class="tab-txt">Partida</span>') + t('ranking', icone('ranking') + '<span class="tab-txt">Ranking</span>') +
       t('historico', icone('historico') + '<span class="tab-txt">Histórico</span>') + t('jogadores', icone('jogadores') + '<span class="tab-txt">Jogadores</span>') + t('lagoa', LAGOA_TAB) + '</nav>';
     if (st.tab !== 'partida') bar += liveBadge();
-    if (st.netErr) bar += '<div class="net" role="status">SEM CONEXÃO COM O PLACAR ONLINE · TENTANDO DE NOVO</div>';
+    var guardadas = loadFila().length;
+    if (guardadas) bar += '<div class="net" role="status">' + (st.netErr ? 'SEM CONEXÃO COM O PLACAR ONLINE · ' : 'ENVIANDO · ') +
+      (guardadas === 1 ? '1 VITÓRIA GUARDADA NO APARELHO' : guardadas + ' VITÓRIAS GUARDADAS NO APARELHO') + ' · SOBE SOZINHA QUANDO A CONEXÃO VOLTAR</div>';
+    else if (st.netErr) bar += '<div class="net" role="status">SEM CONEXÃO COM O PLACAR ONLINE · AS VITÓRIAS FICAM GUARDADAS NO APARELHO</div>';
     return bar;
   }
 
@@ -2514,9 +2629,12 @@
   st.modo = loadModo();
   st.periodo = loadPeriodo();
   maybeTutorial();
+  carregaCache();
   render();
   checkSession();
   refresh();
+  window.addEventListener('online', function () { refresh(); enviaFila(); });
+  setInterval(function () { if (!document.hidden && loadFila().length) enviaFila(); }, 20000);
   refreshLive();
   startRealtime();
 })();
